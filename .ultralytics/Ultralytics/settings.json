@@ -1,0 +1,19 @@
+{
+  "settings_version": "0.0.8",
+  "datasets_dir": "D:\\Fire Detection\\datasets",
+  "weights_dir": "D:\\Fire Detection\\Fire Detection\\weights",
+  "runs_dir": "D:\\Fire Detection\\Fire Detection\\runs",
+  "uuid": "65b0b9643783eb474cc992d2739d96ee3fe0f27e723dace49bcadf156701a3c9",
+  "sync": true,
+  "api_key": "",
+  "openai_api_key": "",
+  "clearml": true,
+  "comet": true,
+  "dvc": true,
+  "mlflow": true,
+  "raytune": true,
+  "tensorboard": false,
+  "wandb": false,
+  "vscode_msg": true,
+  "openvino_msg": true
+}
