@@ -19,3 +19,16 @@ without code changes:
 python main.py --source webcam --detect-check --weights models/fire_smoke.pt
 # or set the environment variable FIRE_MODEL_WEIGHTS
 ```
+
+## fire_smoke.pt (trained model, included in repo)
+
+YOLOv8-nano fine-tuned for Fire/Smoke detection, included so the whole team
+can pull and run it. Run with:
+
+    python main.py --source webcam --weights models/fire_smoke.pt
+
+v0: 50 epochs, imgsz 416, trained on a 772-image subset of the Jimei
+fire/smoke YOLO dataset (HuggingFace: betasecond/jimei-fire-smoke-yolo-dataset,
+no declared license - learning/semester-project use). Validation:
+precision 0.774, recall 0.661, mAP50 0.742. A full-dataset model
+(9,156 images) will replace this file when training completes.
