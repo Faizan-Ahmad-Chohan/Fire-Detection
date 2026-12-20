@@ -8,16 +8,16 @@ This file tells the next session (or the next AI chat) exactly where things stan
 ## Completed
 - Project scaffolding + architecture decided end-to-end (four-stage pipeline, thresholds, state machine, SQLite schema) — see `PLAN.md`
 - **Phase 1: Project Foundation** — structure, contracts, requirements, env check; verified (`check_env.py` passed, pytest 3 passed); committed and pushed (head `29d7b91`).
-- **Phase 2: Input & Ingestion** (verified by running, NOT yet committed/pushed — awaiting user approval):
+- **Phase 2: Input & Ingestion** (complete, pushed as c216866 + webcam fix 6fd55cc):
   - `ingestion/capture.py`: `capture_frames(source)` for webcam index / IP camera URL / video file through one `cv2.VideoCapture` interface; downscale once to 640×480; monotonic `frame_id`, strictly increasing timestamps; clean `CaptureError` for missing file/camera; capture always released.
   - `ingestion/buffer.py`: bounded `FrameRingBuffer` (default 30, drop-oldest, dropped counter, thread-safe).
   - `ThreadedCapture`: producer thread → ring buffer; producer errors surface to consumer; live sources fail cleanly after 30 read failures; files end at EOF.
   - `main.py --ingest-check --max-frames N`: reports count/FPS/shape/drops.
   - Verified: pytest **10 passed** (7 new ingestion tests, synthetic 1280×720 MP4); ingest-check 90-frame file: 90 received, shape (480, 640, 3), 0 dropped, ~150 FPS (VM).
-  - **Webcam NOT verified** (no camera in VM; clean failure observed). Laptop check pending: `python main.py --source webcam --ingest-check --max-frames 90`. That PHASES.md box stays unchecked until then.
+  - **Webcam verified on the user's laptop** 2026-12-20: 90 frames at 640x480, ingest check PASSED, after switching Windows webcam capture to the DirectShow backend (MSMF failed with OnReadSample errors). Note: ~1 FPS observed; investigate MJPG format in Phase 3 benchmarking.
 
 ## Current status
-Phase 2 built and verified except real-webcam capture. Detection/logic/
+Phase 2 built and fully verified, including real-webcam capture on the user's laptop. Detection/logic/
 alerting/storage are still stubs for their phases. Model weights NOT
 downloaded yet (Phase 3). Read `KICKOFF_PROMPT.md` before any phase;
 start the next phase only when the user says start; ask before
@@ -27,7 +27,7 @@ commit/push each phase.
 - Ultralytics depends on `opencv-python` (non-headless), so both it and
   `opencv-python-headless` end up installed at the same version. Harmless
   so far; revisit if GUI conflicts appear in Phase 5.
-- Real webcam capture unverified (see above).
+- Webcam delivers ~1 FPS via DirectShow default format on the user's laptop; try MJPG FOURCC / explicit resolution in Phase 3.
 
 ## Files recently modified
 - Created: `ingestion/buffer.py`, `tests/test_ingestion.py`

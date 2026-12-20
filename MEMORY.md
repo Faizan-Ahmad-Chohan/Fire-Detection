@@ -13,6 +13,8 @@ Add to this as you go. Newest entries at the bottom of each section is fine, or 
 
 ## Known issues / gotchas
 
+- **Windows webcam backend (2026-12-20):** OpenCV's default MSMF backend failed to grab frames on the user's laptop (`cap_msmf.cpp` OnReadSample error -1072875772, 0 frames). Switching webcam capture to DirectShow (`cv2.CAP_DSHOW`, with default-backend fallback) fixed it: 90 frames, 640x480, ingest check PASSED. Observed ~1 FPS (90 frames in 90.6s) at the camera's default format — investigate MJPG FOURCC and explicit capture resolution/FPS settings during Phase 3 benchmarking; the 10-consecutive-frame rule assumes a much higher frame rate.
+
 *(empty for now — log anything unexpected here as it's hit, e.g. a library quirk, a platform-specific bug, a model that behaves differently than documented)*
 
 - Example of the kind of thing that belongs here: "`cv2.VideoCapture` on \[laptop OS/webcam model] defaults to an unexpected resolution — had to set `CAP_PROP_FRAME_WIDTH` explicitly before downscaling."

@@ -9,7 +9,7 @@ Work through these in order. Each phase should be working and checked off before
 - [x] Confirm Python 3.10+, OpenCV, and a YOLO/Ultralytics install all work with a "hello world" script
 
 ## Phase 2: Input & Ingestion
-- [ ] Capture frames from a webcam via `cv2.VideoCapture` — code path implemented and fails cleanly with no camera; NOT yet verified on a real webcam (run on laptop: `python main.py --source webcam --ingest-check --max-frames 90`)
+- [x] Capture frames from a webcam via `cv2.VideoCapture` — verified on the user's laptop 2026-12-20: 90 frames, 640x480, ingest check PASSED (DirectShow backend; see MEMORY.md)
 - [x] Capture frames from a test video file (MP4) using the same interface
 - [x] Downscale frames to 640×480
 - [x] Implement the ring buffer/queue between capture and the rest of the pipeline
