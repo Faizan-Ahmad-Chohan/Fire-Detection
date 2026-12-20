@@ -110,6 +110,14 @@ This file tells the next session (or the next AI chat) exactly where things stan
   - NOT done: real candle/smoke + extended nothing-happening runs —
     need fine-tuned weights + user footage (TESTING.md §2-§3).
     WARNING flapping under alternate-frame flicker logged in MEMORY.
+- **Modern dashboard UI + alarm controls** (built 2026-12-21, NOT yet
+  pushed — awaiting approval): `web_ui/` dark SOC console on
+  127.0.0.1:8766 (MJPEG feed, banner, stats, streaks, events,
+  evidence, Start/Stop), `main.py --modern-ui`, `desktop_app.py`
+  launcher; alarm silence (timed/indefinite, M key), acknowledge
+  (logged), reset, test sound, sound/notification toggles in
+  AlertManager + API. Verified pytest 81 passed + bounded synthetic
+  run; visual laptop check pending. Tkinter stays fallback.
 ## Current status
 Phases 1-7 built and verified; Phase 8 harness/docs done, real-fire
 validation blocked on a trained fire/smoke model. Phase 3 detection engine runs local

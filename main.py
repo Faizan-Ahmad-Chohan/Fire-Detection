@@ -124,6 +124,19 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "with --alert-check: also open the ALERT banner)",
     )
     parser.add_argument(
+        "--modern-ui",
+        action="store_true",
+        help="Run the modern dark dashboard UI (local, 127.0.0.1) with "
+        "live feed, state banner, stats, events and evidence; "
+        "Start/Stop from the page",
+    )
+    parser.add_argument(
+        "--port",
+        type=int,
+        default=8766,
+        help="Modern UI port on 127.0.0.1 (default: 8766)",
+    )
+    parser.add_argument(
         "--buffer-size",
         type=int,
         default=30,
@@ -561,8 +574,41 @@ def run_pipeline(args: argparse.Namespace) -> int:
     return 0
 
 
+def run_modern_ui(args: argparse.Namespace) -> int:
+    """Modern dashboard: server + pipeline controlled from the page."""
+    import webbrowser
+
+    from web_ui.runner import ModernUI
+
+    ui = ModernUI(
+        weights=args.weights, imgsz=args.imgsz, roi=parse_roi(args.roi),
+        db=args.db, evidence_dir=args.evidence_dir,
+        buffer_size=args.buffer_size, port=args.port,
+        max_frames=args.max_frames)
+    url = ui.start_server()
+    print(f"FireWatch Console (modern UI): {url}")
+    print("Press Start Monitoring in the page. Ctrl+C here to stop.")
+    if args.source != "webcam":
+        ok, msg = ui._control("start", {"source": args.source})
+        print(f"Auto-start source={_redact(args.source)!r}: {msg}")
+    try:
+        webbrowser.open(url)
+    except Exception:
+        pass
+    try:
+        while True:
+            time.sleep(1)
+    except KeyboardInterrupt:
+        print("\nStopping modern UI...")
+    finally:
+        ui.shutdown()
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
+    if args.modern_ui:
+        return run_modern_ui(args)
     if args.storage_check:
         return run_storage_check(args)
     if args.alert_check:
