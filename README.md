@@ -107,9 +107,54 @@ python main.py --source path/to/video.mp4
 # console mode (no window), bounded run, raw detections shown
 python main.py --source webcam --no-gui --max-frames 300 --debug
 
-# use a fine-tuned fire/smoke model when available
-python main.py --source webcam --weights models/fire-smoke.pt
+# use the trained fire/smoke model (Windows: use `py` instead of `python`)
+python main.py --source webcam --weights models/fire_smoke.pt
 ```
+
+## Training the fire/smoke model
+
+`train.py` fine-tunes YOLOv8-nano on the public **D-Fire** dataset (CC0,
+~21.5k images, classes 0=smoke 1=fire). The dataset lives outside the repo
+(default `../datasets/D-Fire`, or `FIRE_DATASET_DIR`). Training runs with
+`YOLO_OFFLINE=1` (no Ultralytics analytics, no auto-downloads).
+
+```bash
+python train.py --check                        # dataset sanity check
+python train.py --epochs 1 --fraction 0.01 --imgsz 320   # quick CPU smoke run
+python train.py                                # full run (GPU strongly advised)
+```
+
+Full training was done on a free Google Colab T4 GPU with
+`colab_train.ipynb` (50 epochs, 3.2 h). **Test split (4,302 unseen
+images): mAP50 0.759** — smoke 0.826, fire 0.692; precision 0.78,
+recall 0.68. On the laptop CPU the model runs at ~8 FPS (125 ms/frame).
+Dataset credit: de Venâncio et al., *Neural Computing and Applications*, 2022.
+
+## Admin login & tamper detection
+
+Detection **never** needs a login — monitoring starts as soon as the app
+opens. An admin password protects everything that could weaken it:
+
+| Protected action | How |
+|---|---|
+| Stop monitoring / close the window | asks for the admin password |
+| Admin panel (records, evidence images, settings, integrity) | password, auto log-out after 5 min idle |
+| Starting with a different camera/model/ROI than the saved settings | password asked in the console |
+| Model / dataset files | SHA256 fingerprints, signed with a key derived from the password |
+
+```bash
+py main.py --set-admin-password          # create / change (stored hashed, PBKDF2)
+py main.py --approve-model --weights models/fire_smoke.pt
+py main.py --approve-dataset "D:\Fir Project\datasets\D-Fire\data"
+py main.py --verify-integrity            # lists any modified/added/removed file
+```
+
+Records are read-only in the app (no edit/delete). 5 wrong passwords lock
+login for 60 s. Everything stays in `data/` on the laptop. **Limits:**
+someone using the *same Windows account* can still edit files in Explorer
+or end the process in Task Manager — the app cannot prevent that, but a
+changed model is flagged in red at start-up and `--verify-integrity`
+reports exactly which dataset files changed.
 
 > **Model note:** the stock YOLOv8-nano base weights are trained on COCO
 > (everyday objects) and have **no fire/smoke classes** — with them the
@@ -135,6 +180,9 @@ python main.py --source webcam --weights models/fire-smoke.pt
 ├── logic/                  # temporal smoothing, threshold check, state machine
 ├── alerting/                # audio alarm, GUI overlay, notifications
 ├── storage/                # SQLite logging, evidence frame saving
+├── security/               # admin password, protected settings, tamper detection
+├── train.py               # fine-tune YOLOv8n on D-Fire
+├── colab_train.ipynb      # same training on a free Colab GPU
 ├── requirements.txt
 └── README.md
 ```

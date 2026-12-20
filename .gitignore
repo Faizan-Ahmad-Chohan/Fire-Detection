@@ -26,6 +26,9 @@ data/
 *.pt
 *.onnx
 
+# Training outputs (train.py): checkpoints, plots, generated data yaml
+runs/
+
 # Build artifacts
 build/
 dist/

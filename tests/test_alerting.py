@@ -8,6 +8,7 @@ banner helpers.
 """
 
 import os
+import sys
 import threading
 import time
 
@@ -243,6 +244,7 @@ def test_overlay_update_without_display():
     overlay.update("ALARM", "ALERT: FIRE DETECTED")  # no window yet
     assert overlay.state == "ALARM"
     overlay.set_frame(np.zeros((480, 640, 3), dtype=np.uint8))
-    if not os.environ.get("DISPLAY"):
-        # Headless (this VM): start must fail cleanly, not crash.
+    if sys.platform.startswith("linux") and not os.environ.get("DISPLAY"):
+        # Headless Linux (CI/VM): start must fail cleanly, not crash.
         assert overlay.start(timeout=2.0) is False
+    # (Windows/macOS have a display without DISPLAY: not a headless case.)

@@ -273,3 +273,102 @@ Track here once an "Open question" from `PLAN.md` gets settled, so the reasoning
   action_taken may claim a toast that failed; Ultralytics sync/offline
   behaviour unverified and .pt pickle trust undocumented; >5s frame
   gap makes ALARM unreachable with no user warning.
+
+## Fire/smoke model training (2026-12-20)
+
+- **Decision: train own YOLOv8n on D-Fire** (not third-party weights):
+  known data, own mAP/precision/recall to report, CC0 licence. Source
+  used: Kaggle "sayedgamal99/smoke-fire-detection-yolo" (D-Fire re-split,
+  downloads without login); official OneDrive links 403 for scripts.
+  Cite de Venancio et al. 2022 (Neural Computing and Applications).
+- **D-Fire class ids: 0=smoke, 1=fire** (from data.yaml AND label counts;
+  totals smoke 11,865 / fire 14,692 / 9,838 background match the README).
+  Engine maps by class name, so the order needs no engine change.
+- **Dataset lives outside git/OneDrive:** `D:\Fir Project\datasets\D-Fire`
+  (`train.py` default = `../datasets/D-Fire`, or `FIRE_DATASET_DIR`).
+  Downloaded `data.yaml` points at /kaggle -> train.py writes its own
+  `runs/train/dfire.yaml`. Ultralytics writes `labels.cache` next to labels.
+- **8 test labels have w/h slightly > 1.0** (WEB107xx/110xx/115xx/116xx);
+  Ultralytics ignores those images. Raw dataset left untouched.
+- **Ultralytics telemetry:** settings `sync=True` by default on this
+  laptop. `train.py` sets `YOLO_OFFLINE=1` before import (ONLINE=False ->
+  Events disabled, no auto-downloads) without changing global settings.
+  Runtime engine still does NOT set it -- open item from Phase 8 review.
+- **Laptop CPU too slow for full training:** i5-7200U smoke run (1 epoch,
+  1% data, imgsz 320) took 6.4 min incl. val; extrapolated ~2 h/epoch @320,
+  ~8-9 h/epoch @640 on full data. Full training -> Google Colab T4 via
+  `colab_train.ipynb` (only public dataset + weights + train.py go up).
+- **Smoke-run result (not a usable model):** test mAP50 0.004 -- expected
+  after 1 epoch on ~141 images; verified pipeline only (train -> val ->
+  test -> copy, engine loads classes ['smoke','fire']).
+- **Pre-existing test fails on Windows:** `test_overlay_update_without_display`
+  assumes headless when `DISPLAY` is unset (Linux-only idea); on Windows a
+  Tk window opens and start() returns True. Not changed yet.
+- **Full training result (Colab T4, 2026-12-20/21):** YOLOv8n, D-Fire,
+  50 epochs, imgsz 640, batch 32, 3.17 h, no early stop, no disconnect.
+  best.pt val mAP50 0.764. **Test split (4,302 imgs, unseen):**
+  all P 0.782 R 0.682 mAP50 0.759 mAP50-95 0.438;
+  smoke P 0.828 R 0.763 mAP50 0.826; fire P 0.737 R 0.601 mAP50 0.692.
+  Val~test -> no overfitting. GPU inference 2.3 ms/img.
+  Runs saved in user's Google Drive `FireDetection/runs/train/dfire_yolov8n`.
+- **Open question (NOT a threshold change):** fire per-box recall ~0.60 vs
+  the >=10-consecutive-frames-above-0.55 ALARM rule with reset-on-break.
+  Frames of one real fire are correlated, so real streaks may hold;
+  must be measured on webcam/video before any tuning is proposed.
+- **Bug found + fixed: `train.py --resume` on a finished run.** User ran
+  Colab cell 6b after training ended; Ultralytics did not fail but trained
+  a fresh default model on coco8 (auto-downloaded despite YOLO_OFFLINE --
+  so YOLO_OFFLINE does NOT block dataset auto-download) into runs/detect/
+  train. The real dfire best.pt was untouched (test metrics identical).
+  Fix: `checkpoint_finished()` (Ultralytics sets ckpt epoch=-1 when a run
+  completes) -> refuse with a clear error. Verified: unit tests + real
+  `py train.py --resume --name smoke_test` -> exit 2, no runs/detect.
+- **Model on laptop:** `models/fire_smoke.pt` = Colab
+  `fire_smoke_20261220-190908.pt` (SHA256 DCF4CEE3...BC4F5, same model as
+  the first fire_smoke.pt). Engine classes ['smoke','fire'].
+  Laptop CPU engine check on 30 random test images per group (conf>0.55):
+  fire-only 25/30 fire (4 also smoke), smoke-only 20/30 smoke (0 fire),
+  background 0/30 any; 125 ms/frame (~8 FPS) @640.
+- **First real webcam run with fire_smoke.pt (2026-12-21 ~00:15, user's
+  laptop, phone screen showing fire/smoke images):** fire NORMAL->WARNING
+  (0.79) -> ALARM 1.1 s later (streak 10, ~9 FPS), sound+notification,
+  back to NORMAL after removal; smoke reached ALARM at 0.86. Evidence JPEGs
+  show correct boxes. 17 events / 10 evidence files in data/events.db.
+  Observed: WARNING->NORMAL after a single missed frame (events 4-5,
+  9-14) -> confirms the known WARNING-flapping issue; each WARNING saves
+  a JPEG. Not changed -- needs a user decision (no threshold change).
+
+## Admin login, tamper detection, UI redesign (2026-12-21)
+
+- **User request:** login/admin page so nobody can change the data.
+  User chose to protect settings, records+evidence, stopping, and the
+  D-Fire dataset; all users share ONE Windows account -> Windows ACL
+  lock is useless, so NOT built. Submission due the same morning.
+- **Design decision: detection never depends on login** (fire safety);
+  app starts monitoring without one. Without a password set, Stop/Admin
+  stay unprotected (owner never locked out) and the UI says so.
+- `security/auth.py`: PBKDF2-SHA256 240k iters, random salt, data/admin.json
+  (gitignored), hmac.compare_digest, 5 wrong -> 60 s lockout, password
+  change needs current password; second salt derives the manifest key.
+- `security/integrity.py`: SHA256 of model + every dataset file (skips
+  Ultralytics *.cache), HMAC-signed data/integrity.json. Start-up model
+  check needs no password (red banner if CHANGED); --verify-integrity
+  (password) also checks the signature + lists changed dataset files.
+  Same-account attacker can still edit/kill -> detection, not prevention.
+- `security/settings.py`: Admin-saved source/weights/imgsz/roi in
+  data/settings.json; argparse defaults for these are now None so an
+  explicit CLI value that differs from saved needs the admin password.
+  Saved weights are passed explicitly -> FIRE_MODEL_WEIGHTS can't override.
+- Records in the Admin panel are read-only (append-only rule kept).
+- Verified: 17 security unit tests; real app run with temp security files:
+  approved model -> OK, 1-byte-modified model -> CHANGED + warning, detection
+  kept running. Admin panel opened with real Tk: 3 tabs, auto-logout works.
+- **UI redesign (user: "look beautiful"):** dark theme, header + blinking
+  LIVE, state card (ALARM red kept #c0392b for tests), feed framed in state
+  colour, sidebar with stat cards + colour-coded events, flat buttons.
+  User's screen is 1280x720 logical (~672 usable, >100% scaling): window
+  now two-column, feed shrinks to 560x420 on screens <800 high, window
+  placed top-centre (default cascade pushed buttons under the taskbar).
+- Fixed pre-existing Windows-only test failure
+  (test_overlay_update_without_display now headless-checks Linux only).
+  Full suite: 105 passed.

@@ -125,16 +125,46 @@ commit/push each phase.
   `opencv-python-headless` end up installed at the same version. Harmless
   so far; revisit if GUI conflicts appear in Phase 5.
 - Webcam delivers ~1 FPS via DirectShow default format on the user's laptop; try MJPG FOURCC / explicit resolution in Phase 3.
+- 8 D-Fire test labels slightly out of bounds; Ultralytics skips them.
+- WARNING flapping (WARNING->NORMAL after one missed frame) seen in the
+  real webcam run; each WARNING saves a JPEG. Fix proposed (WARNING
+  cool-down, no threshold change) -- awaiting user decision.
+- Runtime engine does not set YOLO_OFFLINE (only train.py does).
+
+## Admin login + UI redesign (2026-12-21, NOT committed)
+- `security/` (auth, integrity, settings), `alerting/admin_panel.py`,
+  admin CLI flags in `main.py`, protected Stop/close/Admin in
+  `alerting/overlay.py`, dark two-column UI. `tests/test_security.py`
+  (17). Full suite 105 passed. See MEMORY.md for design + limits.
+- User still has to run `py main.py --set-admin-password`, then
+  `--approve-model --weights models/fire_smoke.pt` and (optional)
+  `--approve-dataset "D:\Fir Project\datasets\D-Fire\data"`; and save the
+  model in Admin panel -> Settings so `--weights` isn't needed.
+
+## Model training (2026-12-20)
+- Project now worked on at `D:\Fir Project\Fire-Detection` (copy of the
+  OneDrive repo, pulled to 15de8bb; OneDrive copy left untouched at 4b15f5f).
+- Decided: train own YOLOv8n on D-Fire (CC0), classes 0=smoke 1=fire.
+  Dataset extracted at `D:\Fir Project\datasets\D-Fire\data` (zip deleted).
+- `train.py` (+ `tests/test_train.py`, 11 passed) and `colab_train.ipynb`
+  created; `runs/` gitignored; `models/yolov8n.pt` downloaded.
+- Laptop smoke run PASSED end-to-end (1 epoch, 1% data, test mAP50
+  0.004 -- pipeline check only); throwaway `models/smoke_test_model.pt`.
+- Full training DONE on Colab T4: test mAP50 0.759 (smoke 0.826, fire
+  0.692); `models/fire_smoke.pt` on laptop (gitignored). First real
+  webcam run: fire + smoke both reached ALARM.
+- Not committed yet.
 
 ## Files recently modified
-- Created: `evaluate.py`, `TESTING.md`, `tests/test_evaluate.py`
-- Modified: `README.md`, `PHASES.md`, `MEMORY.md`, `HANDOFF.md`
+- Created: `train.py`, `tests/test_train.py`, `colab_train.ipynb`,
+  `security/*`, `alerting/admin_panel.py`, `tests/test_security.py`
+- Modified: `main.py`, `alerting/overlay.py`, `tests/test_alerting.py`,
+  `.gitignore`, `README.md`, `MEMORY.md`, `HANDOFF.md`
 
 ## Next task
-**Train/obtain fire/smoke model** (user decision: train own on dataset
-vs pretrained weights), then finish Phase 8: run `evaluate.py` +
-TESTING.md checklists with real candle/screen footage and extended
-nothing-happening run. Ask before commit/push Phase 8 harness/docs.
+User submits in the morning. Remaining (ask first): commit/push, WARNING
+flapping fix, false-alarm trap tests + `evaluate.py` numbers into
+TESTING.md, YOLO_OFFLINE in the runtime engine, fresh-eyes review.
 
 ## Important instructions for the next session
 - Read `KICKOFF_PROMPT.md` first, then `AGENTS.md` and this file.

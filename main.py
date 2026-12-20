@@ -18,6 +18,16 @@ import sys
 import time
 
 
+def _local_hms(iso_ts: str) -> str:
+    """DB timestamps are ISO-8601 UTC; show local HH:MM:SS in the UI."""
+    from datetime import datetime
+
+    try:
+        return datetime.fromisoformat(iso_ts).astimezone().strftime("%H:%M:%S")
+    except (TypeError, ValueError):
+        return str(iso_ts)[:19]
+
+
 def _redact(source):
     from ingestion.capture import redact_source
 
@@ -30,9 +40,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument(
         "--source",
-        default="webcam",
+        default=None,
         help="'webcam', a camera index, an IP camera URL, or a path to "
-        "a video file (default: webcam)",
+        "a video file (default: Admin-saved setting, else webcam)",
     )
     parser.add_argument(
         "--ingest-check",
@@ -88,8 +98,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--imgsz",
         type=int,
-        default=640,
-        help="Model input size for detection (default: 640)",
+        default=None,
+        help="Model input size for detection (default: Admin-saved setting, else 640)",
     )
     parser.add_argument(
         "--roi",
@@ -129,6 +139,15 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default=30,
         help="Ring buffer size for the ingest check (default: 30)",
     )
+    admin = parser.add_argument_group("admin (password protected)")
+    admin.add_argument("--set-admin-password", action="store_true",
+                       help="Create or change the admin password")
+    admin.add_argument("--approve-model", action="store_true",
+                       help="Record the current model's fingerprint (tamper detection)")
+    admin.add_argument("--approve-dataset", metavar="PATH",
+                       help="Record fingerprints of every file in a dataset folder")
+    admin.add_argument("--verify-integrity", action="store_true",
+                       help="Check model + dataset against the approved fingerprints")
     return parser.parse_args(argv)
 
 
@@ -480,6 +499,32 @@ def run_pipeline(args: argparse.Namespace) -> int:
     print("Rules: confidence > 0.55, >=10 consecutive processed frames "
           "-> ALARM, 30 clear frames -> NORMAL")
 
+    from security.auth import AdminAuth
+    from security.integrity import IntegrityStore
+    from security.settings import SettingsStore
+
+    auth = AdminAuth()
+    integrity = IntegrityStore()
+    model_status = integrity.check_model(engine.weights_path)
+    integrity_lines = [
+        f"Admin password: {'set' if auth.is_configured() else 'NOT set'}",
+        f"Model: {engine.weights_path} -> {model_status.upper()}",
+        "Dataset: " + ("approved" if integrity.load().get("dataset") else "not approved"),
+    ]
+    notice = ""
+    if model_status == "changed":
+        notice = ("WARNING: model file changed since Admin approval -- "
+                  "possible tampering! Run --verify-integrity")
+    elif model_status == "not_approved" and auth.is_configured():
+        notice = "Model not approved by Admin (run --approve-model)"
+    for line in integrity_lines:
+        print(f"Security: {line}")
+    if notice:
+        print(f"!!! {notice}")
+    if not auth.is_configured():
+        print("Security: no admin password -- Stop/Admin are unprotected. "
+              "Set one with: py main.py --set-admin-password")
+
     overlay = None
     pipeline_holder = {}
 
@@ -489,15 +534,25 @@ def run_pipeline(args: argparse.Namespace) -> int:
             pipeline.stop()
 
     if not args.no_gui:
+        from alerting.admin_panel import AdminBackend
         from alerting.overlay import BannerOverlay
 
-        overlay = BannerOverlay(on_close=_on_close)
+        settings_store = SettingsStore()
+        backend = AdminBackend(
+            records=lambda limit: store.recent_events(limit=limit),
+            get_settings=settings_store.load,
+            save_settings=settings_store.save,
+            integrity_lines=lambda: list(integrity_lines),
+        )
+        overlay = BannerOverlay(on_close=_on_close, auth=auth, admin_backend=backend)
+        if notice:
+            overlay.set_notice(notice)
         if overlay.start():
             print("UI window opened — Stop button or close the window to quit.")
             recent = store.recent_events(limit=10)
             overlay.set_events([
-                f"#{r['id']} {r['timestamp']} {r['state']} "
-                f"{r['signal_type']} conf={r['confidence']:.2f}"
+                f"{_local_hms(r['timestamp'])}  {r['state']:<7} "
+                f"{r['signal_type']:<5} {r['confidence']:.2f}"
                 for r in reversed(recent)])
             overlay.update("NORMAL", "Monitoring...")
         else:
@@ -524,9 +579,8 @@ def run_pipeline(args: argparse.Namespace) -> int:
     def on_event(event, actions):
         if overlay is not None:
             overlay.add_event(
-                f"{event.previous_state} -> {event.new_state} "
-                f"({event.signal_type} conf={event.confidence:.2f} "
-                f"streak={event.streak})")
+                f"{time.strftime('%H:%M:%S')}  {event.new_state:<7} "
+                f"{event.signal_type:<5} {event.confidence:.2f}")
 
     pipeline = FireDetectionPipeline(
         source=args.source,
@@ -561,8 +615,108 @@ def run_pipeline(args: argparse.Namespace) -> int:
     return 0
 
 
+def _ask_console_password(prompt: str = "Admin password: ") -> str | None:
+    import getpass
+
+    try:
+        return getpass.getpass(prompt)
+    except (EOFError, KeyboardInterrupt):
+        return None
+
+
+def run_admin_command(args: argparse.Namespace, ask=_ask_console_password) -> int:
+    """--set-admin-password / --approve-model / --approve-dataset / --verify-integrity."""
+    from pathlib import Path
+
+    from detection.engine import resolve_weights_path
+    from security.auth import AdminAuth, AuthError
+    from security.integrity import IntegrityStore
+
+    auth, integrity = AdminAuth(), IntegrityStore()
+    try:
+        if args.set_admin_password:
+            current = None
+            if auth.is_configured():
+                current = ask("Current admin password: ")
+            new = ask("New admin password: ")
+            if new is None or new != ask("Repeat new password: "):
+                print("Passwords do not match -- nothing changed.")
+                return 2
+            had_manifest = bool(integrity.load())
+            old_key = auth.signing_key(current) if (current is not None and had_manifest) else None
+            if old_key is not None and not integrity.signature_ok(old_key):
+                print("WARNING: integrity file was already tampered with; re-approve model/dataset.")
+            auth.set_password(new, current_password=current)
+            if had_manifest:
+                integrity.resign(auth.signing_key(new))
+            print(f"Admin password saved (hashed) in {auth.path}")
+            return 0
+
+        key = auth.signing_key(ask() or "")
+        if args.approve_model:
+            weights = Path(resolve_weights_path(args.weights))
+            if not weights.is_file():
+                print(f"Model not found: {weights}")
+                return 2
+            digest = integrity.approve_model(weights, key)
+            print(f"Model approved: {weights}\n  SHA256 {digest}")
+            return 0
+        if args.approve_dataset:
+            root = Path(args.approve_dataset)
+            if not root.is_dir():
+                print(f"Dataset folder not found: {root}")
+                return 2
+            print(f"Fingerprinting every file in {root} (may take a minute)...")
+            n = integrity.approve_dataset(
+                root, key, progress=lambda i, t: print(f"  {i}/{t}", flush=True))
+            print(f"Dataset approved: {n} files")
+            return 0
+        # --verify-integrity
+        ok = True
+        if not integrity.load():
+            print("Nothing approved yet. Use --approve-model / --approve-dataset.")
+            return 1
+        if integrity.signature_ok(key):
+            print("Integrity file signature: OK")
+        else:
+            ok = False
+            print("Integrity file signature: INVALID -- data/integrity.json was edited!")
+        weights = Path(resolve_weights_path(args.weights))
+        status = integrity.check_model(weights)
+        ok &= status == "ok"
+        print(f"Model {weights}: {status.upper()}")
+        print("Checking dataset (may take a minute)...")
+        report = integrity.check_dataset(
+            progress=lambda i, t: print(f"  {i}/{t}", flush=True))
+        if report is None:
+            print("Dataset: not approved yet")
+        else:
+            ok &= report.ok
+            print("Dataset: " + ("OK (no changes)" if report.ok else
+                  f"CHANGED -- {len(report.modified)} modified, "
+                  f"{len(report.added)} added, {len(report.removed)} removed"))
+            for label, items in (("modified", report.modified), ("added", report.added),
+                                 ("removed", report.removed)):
+                for name in items[:20]:
+                    print(f"    {label}: {name}")
+                if len(items) > 20:
+                    print(f"    ... {len(items) - 20} more {label}")
+        print("Integrity check " + ("PASSED" if ok else "FAILED"))
+        return 0 if ok else 1
+    except AuthError as exc:
+        print(f"Admin: {exc}")
+        return 2
+
+
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
+    if (args.set_admin_password or args.approve_model or args.approve_dataset
+            or args.verify_integrity):
+        return run_admin_command(args)
+
+    from security.settings import SettingsStore, apply_saved
+
+    overrides = apply_saved(args, SettingsStore().load())
     if args.storage_check:
         return run_storage_check(args)
     if args.alert_check:
@@ -573,6 +727,19 @@ def main(argv: list[str] | None = None) -> int:
         return run_detect_check(args)
     if args.ingest_check:
         return run_ingest_check(args)
+    if overrides:
+        from security.auth import AdminAuth, authorize
+
+        auth = AdminAuth()
+        if auth.is_configured():
+            print("These settings differ from the Admin-saved ones: "
+                  + ", ".join(overrides))
+            allowed, message = authorize(
+                auth, lambda: _ask_console_password("Admin password to override: "))
+            if not allowed:
+                print(f"Not started: {message}. Run without those options to "
+                      "use the saved settings, or change them in the Admin panel.")
+                return 2
     return run_pipeline(args)
 
 
