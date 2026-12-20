@@ -23,7 +23,12 @@ python main.py --source webcam --detect-check --weights models/fire_smoke.pt
 ## fire_smoke.pt (trained model, included in repo)
 
 YOLOv8-nano fine-tuned for Fire/Smoke detection, included so the whole team
-can pull and run it. Run with:
+can pull and run it. The weights are stored base64-encoded in
+`weights_b64/`; rebuild the .pt file once after pulling:
+
+    python models/get_fire_smoke_weights.py
+
+Then run with:
 
     python main.py --source webcam --weights models/fire_smoke.pt
 
