@@ -53,6 +53,22 @@ def test_index_and_status_shape(server):
     assert data["state"] == "NORMAL" and data["running"] is False
 
 
+def test_cache_busting_assets(server):
+    srv, _, _ = server
+    with urllib.request.urlopen(srv.url, timeout=5) as r:
+        body = r.read().decode()
+        cache = r.headers.get("Cache-Control", "")
+    assert "no-store" in cache and "no-cache" in cache
+    assert "__ASSET_VERSION__" not in body
+    assert "/style.css?v=" in body and "/app.js?v=" in body
+    version = body.split("/style.css?v=")[1].split('"')[0]
+    assert version.isdigit() and int(version) > 0
+    for asset in (f"style.css?v={version}", f"app.js?v={version}"):
+        with urllib.request.urlopen(srv.url + asset, timeout=5) as r:
+            assert r.status == 200
+            assert "no-cache" in r.headers.get("Cache-Control", "")
+
+
 def test_events_endpoint_and_evidence_traversal(server):
     srv, state, tmp_path = server
     code, body = _get(srv.url + "api/events")

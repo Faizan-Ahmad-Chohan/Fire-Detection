@@ -16,6 +16,23 @@ from pathlib import Path
 from urllib.parse import unquote, urlparse
 
 STATIC_DIR = Path(__file__).resolve().parent
+
+
+def asset_version() -> str:
+    """Cache-busting token from static file mtimes.
+
+    After `git pull` updates style.css/app.js, the version changes, so
+    the browser fetches fresh assets — no Ctrl+F5 needed.
+    """
+    stamp = 0
+    for name in ("index.html", "style.css", "app.js"):
+        try:
+            stamp = max(stamp, int((STATIC_DIR / name).stat().st_mtime))
+        except OSError:
+            pass
+    return str(stamp)
+
+
 _STATIC = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/index.html": ("index.html", "text/html; charset=utf-8"),
@@ -157,7 +174,10 @@ def make_handler(state: DashboardState):
             self.send_response(code)
             self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(body)))
-            self.send_header("Cache-Control", "no-store")
+            self.send_header(
+                "Cache-Control", "no-store, no-cache, must-revalidate")
+            self.send_header("Pragma", "no-cache")
+            self.send_header("Expires", "0")
             self.end_headers()
             self.wfile.write(body)
 
@@ -170,7 +190,12 @@ def make_handler(state: DashboardState):
                 name, ctype = _STATIC[path]
                 file = STATIC_DIR / name
                 if file.is_file():
-                    self._send(200, file.read_bytes(), ctype)
+                    body = file.read_bytes()
+                    if name == "index.html":
+                        body = body.replace(
+                            b"__ASSET_VERSION__",
+                            asset_version().encode())
+                    self._send(200, body, ctype)
                 else:
                     self._send(404, "not found", "text/plain")
             elif path == "/api/status":

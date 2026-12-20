@@ -1,4 +1,18 @@
 "use strict";
+/* Zoom compensation: Chrome remembers per-site zoom for 127.0.0.1.
+   If the page was zoomed far out earlier (devicePixelRatio << 1 on a
+   normal laptop display), everything renders tiny. Scale back up so
+   the console is readable; at normal zoom (dpr >= 0.9) do nothing.
+   Pressing Ctrl+0 in the browser also resets zoom permanently. */
+function compensateZoom() {
+  const dpr = window.devicePixelRatio || 1;
+  const scale = dpr < 0.9 ? Math.min(1 / dpr, 3.2) : 1;
+  document.documentElement.style.zoom = scale === 1 ? "" : String(scale);
+  document.documentElement.style.setProperty("--zs", String(scale));
+  document.documentElement.classList.toggle("zoom-compensated", scale > 1);
+}
+compensateZoom();
+window.addEventListener("resize", compensateZoom);
 const $ = (id) => document.getElementById(id);
 const feed = $("feed"), feedEmpty = $("feedEmpty");
 let streaming = false;
