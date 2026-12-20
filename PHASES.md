@@ -16,11 +16,11 @@ Work through these in order. Each phase should be working and checked off before
 - [x] Verify the capture loop doesn't stall or drop frames excessively (synthetic 90-frame file: 90 received, 0 dropped, ~150 FPS in VM; bounded drop-oldest verified by test)
 
 ## Phase 3: AI & Computer Vision Engine
-- [ ] Load a YOLOv8-nano or YOLOv11-nano model locally
-- [ ] Implement pre-processing (resize/normalize) and optional ROI cropping
-- [ ] Run inference on a single test frame and confirm sane bounding boxes/confidence scores
-- [ ] Separate fire detection output from smoke detection output
-- [ ] Benchmark CPU inference speed against the target FPS from Phase 2
+- [x] Load a YOLOv8-nano or YOLOv11-nano model locally — base `yolov8n.pt` (6.3 MB) in `models/` (gitignored); weights path configurable (`--weights` / `FIRE_MODEL_WEIGHTS`) for a future fire/smoke fine-tuned model. NOTE: base COCO weights have no fire/smoke classes.
+- [x] Implement pre-processing (resize/normalize) and optional ROI cropping — model input size configurable (default 640, Ultralytics resize/normalize); optional ROI with bboxes mapped back to full-frame coordinates (unit-tested)
+- [x] Run inference on a single test frame and confirm sane bounding boxes/confidence scores — synthetic video detect-check: 30 frames, 19 raw COCO detections with in-frame bboxes/confidences; fire/smoke correctly empty with base weights
+- [x] Separate fire detection output from smoke detection output — class-name mapping (fire/flame/wildfire -> fire, smoke -> smoke; COCO "fire hydrant" excluded), verified with mock-model tests; real fire/smoke output awaits fine-tuned weights
+- [x] Benchmark CPU inference speed against the target FPS from Phase 2 — VM CPU: 254 ms/frame (3.9 FPS) at imgsz 640, 102 ms/frame (9.8 FPS) at imgsz 320; laptop webcam capture is ~1 FPS (capture-side, see MEMORY.md), so inference is not the current bottleneck there
 
 ## Phase 4: Temporal Filtering & Decision Logic
 - [ ] Implement the confidence threshold check (> 0.55)

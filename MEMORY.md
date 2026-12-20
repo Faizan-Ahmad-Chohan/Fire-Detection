@@ -78,3 +78,26 @@ Track here once an "Open question" from `PLAN.md` gets settled, so the reasoning
   90-frame synthetic file: 90 received, shape (480, 640, 3), 0 dropped,
   ~150 FPS. Webcam NOT verified here (no camera device; clean
   `CaptureError` observed) — laptop check still pending.
+
+## Phase 3 decisions (2026-12-20)
+
+- **Engine first, base weights**: user chose building the detection engine
+  with stock YOLOv8-nano base weights (`models/yolov8n.pt`, 6.3 MB,
+  gitignored) to verify inference, then training/finding a real fire/smoke
+  model as its own step. Base COCO weights have NO fire/smoke classes —
+  fire/smoke output is legitimately empty with them; do not claim fire
+  detection works until fine-tuned weights are in place.
+- **Weights configurable**: `--weights` arg > `FIRE_MODEL_WEIGHTS` env >
+  `models/yolov8n.pt`; missing weights raise a clear error with download
+  instructions. Fine-tuned model swaps in with no code changes.
+- **Class mapping is token-based**: fire/flame/wildfire -> fire, smoke ->
+  smoke. COCO's "fire hydrant" must NOT count as fire (caught by test).
+- **Confidence floor 0.25 in engine**; the 0.55 threshold + 10-frame rule
+  stay in Stage 3 logic (Phase 4) so candidates are not discarded early.
+- **CPU benchmark (VM, 2026-12-20)**: 254 ms/frame (3.9 FPS) at imgsz 640;
+  102 ms/frame (9.8 FPS) at imgsz 320. Laptop webcam capture is ~1 FPS
+  (DirectShow default format), so capture — not inference — is the current
+  bottleneck on the user's laptop; MJPG FOURCC still to investigate.
+- **Verified Phase 3 run**: pytest 18 passed; synthetic-video
+  `--detect-check` 30 frames PASSED (19 raw COCO detections, fire=0
+  smoke=0 as expected with base weights).

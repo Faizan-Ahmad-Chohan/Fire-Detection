@@ -16,10 +16,29 @@ This file tells the next session (or the next AI chat) exactly where things stan
   - Verified: pytest **10 passed** (7 new ingestion tests, synthetic 1280×720 MP4); ingest-check 90-frame file: 90 received, shape (480, 640, 3), 0 dropped, ~150 FPS (VM).
   - **Webcam verified on the user's laptop** 2026-12-20: 90 frames at 640x480, ingest check PASSED, after switching Windows webcam capture to the DirectShow backend (MSMF failed with OnReadSample errors). Note: ~1 FPS observed; investigate MJPG format in Phase 3 benchmarking.
 
+- **Phase 3: AI & Computer Vision Engine** (built/verified, NOT yet
+  committed/pushed — awaiting user approval):
+  - `detection/engine.py`: `DetectionEngine` + `run_inference(frame)`;
+    configurable weights/imgsz/ROI/conf-floor; fire/flame/wildfire->fire,
+    smoke->smoke mapping ("fire hydrant" excluded); debug raw detections;
+    clear missing-weights error with download instructions.
+  - `main.py --detect-check [--weights --imgsz --roi]`: ingestion ->
+    detection, per-frame counts, inference ms/frame + FPS.
+  - `models/README.md` (weights download; *.pt gitignored, never commit).
+  - Verified: pytest **18 passed** (8 new detection tests incl. mock
+    fire/smoke separation, ROI mapping, missing-weights error, real base
+    model shape); synthetic-video detect-check 30 frames PASSED, 19 raw
+    COCO detections, fire=0 smoke=0 (expected, base weights);
+    benchmark VM CPU 254 ms/frame (3.9 FPS) @640, 102 ms (9.8 FPS) @320.
+  - NOT verified: real fire/smoke detection (needs fine-tuned weights —
+    train-own step planned); laptop inference speed/webcam detect-check
+    (user to run after pull + weights download).
 ## Current status
-Phase 2 built and fully verified, including real-webcam capture on the user's laptop. Detection/logic/
-alerting/storage are still stubs for their phases. Model weights NOT
-downloaded yet (Phase 3). Read `KICKOFF_PROMPT.md` before any phase;
+Phases 1-3 built and verified. Phase 3 detection engine runs local
+YOLOv8-nano base weights (models/yolov8n.pt, gitignored, NOT committed);
+base COCO weights have no fire/smoke classes, so fire/smoke output is
+empty until a fine-tuned model is supplied via --weights /
+FIRE_MODEL_WEIGHTS. Logic/alerting/storage are still stubs. Read `KICKOFF_PROMPT.md` before any phase;
 start the next phase only when the user says start; ask before
 commit/push each phase.
 
@@ -30,18 +49,20 @@ commit/push each phase.
 - Webcam delivers ~1 FPS via DirectShow default format on the user's laptop; try MJPG FOURCC / explicit resolution in Phase 3.
 
 ## Files recently modified
-- Created: `ingestion/buffer.py`, `tests/test_ingestion.py`
-- Modified: `ingestion/capture.py`, `ingestion/__init__.py`, `main.py`,
-  `PHASES.md`, `MEMORY.md`, `HANDOFF.md`
+- Created: `tests/test_detection.py`, `models/README.md`
+  (`models/yolov8n.pt` downloaded locally, gitignored)
+- Modified: `detection/engine.py`, `main.py`, `PHASES.md`, `MEMORY.md`,
+  `HANDOFF.md`
 
 ## Next task
-**Phase 3: AI & Computer Vision Engine** from `PHASES.md` (only when the
-user says start; read `KICKOFF_PROMPT.md` first):
-- Load a YOLOv8-nano or YOLOv11-nano model locally (weights download —
-  ask user first)
-- Pre-processing (resize/normalize) and optional ROI cropping
-- Inference on a single test frame; separate fire/smoke outputs
-- Benchmark CPU inference speed
+**Phase 4: Temporal Filtering & Decision Logic** from `PHASES.md` (only
+when the user says start; read `KICKOFF_PROMPT.md` first):
+- Confidence threshold >0.55, >=10 consecutive frames, reset-on-break
+- NORMAL -> WARNING -> ALARM state machine in logic/state_machine.py
+- Decide ALARM -> NORMAL cool-down; false-positive flicker test
+- Parallel decision needed: source of a real fire/smoke model
+  (train own on a dataset vs pretrained weights) — engine already
+  accepts any weights via --weights / FIRE_MODEL_WEIGHTS
 
 ## Important instructions for the next session
 - Read `KICKOFF_PROMPT.md` first, then `AGENTS.md` and this file.
