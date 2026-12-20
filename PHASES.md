@@ -48,7 +48,7 @@ Work through these in order. Each phase should be working and checked off before
 - [x] Fix any stage-boundary bugs that only show up when everything runs together — (1) frame skipping on live sources created frame_id gaps that reset Phase 4 streaks, making ALARM unreachable: pipeline renumbers processed frames for logic; (2) fast file capture dropped frames in the ring buffer when inference was slower: file sources now apply backpressure (blocking put), live sources keep drop-oldest + latest-frame skipping with skipped accounting
 
 ## Phase 8: Testing & Demo Prep
-- [ ] Test with a real or simulated fire/smoke source (candle, controlled smoke, or pre-recorded footage) at a safe distance
-- [ ] Test with "nothing happening" footage to confirm no false alarms over an extended run
-- [ ] Prepare a short demo script/sequence for presentation day
-- [ ] Update `README.md` with final run instructions and any deviations from the original plan
+- [ ] Test with a real or simulated fire/smoke source (candle, controlled smoke, or pre-recorded footage) at a safe distance — BLOCKED on trained fire/smoke model: harness + synthetic flickering-fire/drifting-smoke scenarios done (`evaluate.py`, scripted detector TP=2, alarm at onset+9 frames); base COCO weights honestly miss both (fire=0). Real candle/screen footage checklist in `TESTING.md` §3
+- [ ] Test with "nothing happening" footage to confirm no false alarms over an extended run — PARTIAL: synthetic empty-room + trap scenarios (steady orange lamp, alternate-frame flicker, 9-frame brief fire) produce zero false alarms with scripted and base-model detectors; extended real-footage run (30+ min) still needed with trained weights, checklist in `TESTING.md` §2
+- [x] Prepare a short demo script/sequence for presentation day — `TESTING.md` §5 (setup, trap-first, real detection, evidence, honest limitations, fallback)
+- [x] Update `README.md` with final run instructions and any deviations from the original plan — Testing & evaluation section + status/deviations (remote notifications scaffolded not implemented, 30-frame cool-down, parallel state machines); final model-dependent validation still pending

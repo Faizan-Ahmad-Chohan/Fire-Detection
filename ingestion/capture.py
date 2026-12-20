@@ -36,6 +36,17 @@ DEFAULT_BUFFER_SIZE = 30
 MAX_CONSECUTIVE_READ_FAILURES = 30
 
 
+
+def redact_source(source) -> str:
+    """Source label safe to print: URL userinfo (credentials) removed."""
+    text = str(source)
+    if "://" in text and "@" in text:
+        scheme, rest = text.split("://", 1)
+        host = rest.rsplit("@", 1)[-1]
+        return f"{scheme}://***@{host}"
+    return text
+
+
 class CaptureError(RuntimeError):
     """Raised when a source cannot be opened or stops delivering frames."""
 
@@ -108,7 +119,7 @@ def capture_frames(
     if not cap.isOpened():
         cap.release()
         raise CaptureError(
-            f"Could not open source {source!r} ({kind}). "
+            f"Could not open source {redact_source(source)!r} ({kind}). "
             + (
                 "Check the camera is connected and not in use by another app."
                 if kind == "webcam"
@@ -127,7 +138,7 @@ def capture_frames(
                 failures += 1
                 if failures >= MAX_CONSECUTIVE_READ_FAILURES:
                     raise CaptureError(
-                        f"Source {source!r} ({kind}) stopped delivering "
+                        f"Source {redact_source(source)!r} ({kind}) stopped delivering "
                         f"frames after {frame_id} frames."
                     )
                 time.sleep(0.01)
@@ -221,7 +232,7 @@ class ThreadedCapture:
             if self.error is not None:
                 break
             raise CaptureError(
-                f"No frame from source {self.source!r} within {timeout}s."
+                f"No frame from source {redact_source(self.source)!r} within {timeout}s."
             )
         if self.error is not None:
             raise CaptureError(str(self.error)) from self.error
@@ -246,7 +257,7 @@ class ThreadedCapture:
         if self.buffer.closed and len(self.buffer) == 0:
             return None, 0
         raise CaptureError(
-            f"No frame from source {self.source!r} within {timeout}s."
+            f"No frame from source {redact_source(self.source)!r} within {timeout}s."
         )
 
     def stop(self) -> None:

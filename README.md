@@ -128,6 +128,8 @@ python main.py --source webcam --weights models/fire-smoke.pt
 .
 ├── main.py                # entry point: full pipeline (default) + per-phase checks
 ├── pipeline.py            # Phase 7 integration: capture → detection → logic → alert → storage
+├── evaluate.py            # Phase 8 evaluation harness (labelled scenarios, metrics)
+├── TESTING.md             # Phase 8 validation guide, trap checklist, demo script
 ├── ingestion/              # video capture, frame buffering/downscaling
 ├── detection/              # YOLO model loading + inference, pre-processing/ROI
 ├── logic/                  # temporal smoothing, threshold check, state machine
@@ -139,6 +141,26 @@ python main.py --source webcam --weights models/fire-smoke.pt
 
 (Adjust folder names to match however the code actually ends up organized — this is a starting map, not a constraint.)
 
+## Testing & evaluation (Phase 8)
+
+See `TESTING.md` for the full validation guide, false-positive trap
+checklist (sunset, orange lamp, steam, red clothing, ...), real-fire
+checklist, and the presentation demo script. Quick start:
+
+```bash
+python -m pytest -q                                   # full test suite
+python evaluate.py --generate-synthetic eval_synthetic
+python evaluate.py --manifest eval_synthetic/manifest.json --detector scripted
+python evaluate.py --manifest eval_synthetic/manifest.json --detector model --imgsz 320
+```
+
+The harness runs labelled scenario clips through the full pipeline and
+reports time-to-WARNING/ALARM, false alarms, missed detections and
+event-level precision/recall/F1. With stock COCO base weights the
+model run honestly reports the fire/smoke scenarios as **missed**
+(no fire/smoke classes) with zero false alarms — real validation
+needs fine-tuned weights via `--weights`.
+
 ## Status
 
-Phases 1–7 built and verified (foundation, ingestion, detection engine, decision logic, alerting, SQLite evidence logging, full pipeline + UI). Running fully on a local laptop — no external server or cloud dependency required for the core detection loop. Remaining: Phase 8 testing/demo prep and a fine-tuned fire/smoke model (base COCO weights have no fire/smoke classes).
+Phases 1–7 built and verified (foundation, ingestion, detection engine, decision logic, alerting, SQLite evidence logging, full pipeline + UI); Phase 8 harness, synthetic scenarios, trap checklist and demo script done. Running fully on a local laptop — no external server or cloud dependency required for the core detection loop. Remaining: a fine-tuned fire/smoke model (base COCO weights have no fire/smoke classes), then real-fire and extended nothing-happening validation per `TESTING.md`. Deviations from the original plan: remote notifications (Telegram/WhatsApp/email) are scaffolded in `.env.example` but deliberately not implemented (local-only rule, needs user credentials/opt-in); ALARM cool-down is 30 consecutive clear frames and fire/smoke run as parallel state machines (PLAN.md open questions, resolved in `MEMORY.md`).

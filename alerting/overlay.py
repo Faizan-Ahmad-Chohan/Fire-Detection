@@ -78,17 +78,25 @@ class BannerOverlay:
         self._enqueue(("frame", ppm, None), drop_old=True)
 
     def _enqueue(self, item: tuple, drop_old: bool = False) -> None:
+        # Phase 8 fresh-eyes fix: state/close/event items must NEVER be
+        # dropped (a flooded frame queue previously discarded the ALARM
+        # banner and the close request). Only frame/stats items are
+        # droppable, and they may only evict older frame/stats items.
         try:
             self._queue.put_nowait(item)
+            return
         except queue.Full:
-            if drop_old:
-                try:
-                    self._queue.get_nowait()
-                    self._queue.put_nowait(item)
-                except queue.Empty:
-                    pass
-            # state updates that don't fit are dropped: the newest
-            # state is also kept on self.state/self.message.
+            pass
+        with self._queue.mutex:
+            items = self._queue.queue
+            for i, queued in enumerate(items):
+                if queued[0] in ("frame", "stats"):
+                    del items[i]
+                    items.append(item)
+                    return
+            if not drop_old:
+                items.append(item)  # exceed maxsize rather than lose state
+            # droppable item + queue full of critical items: drop it.
 
     def start(self, timeout: float = 3.0) -> bool:
         """Open the window on its own thread; False if no display/Tk."""
@@ -104,7 +112,7 @@ class BannerOverlay:
         self._enqueue(("stats", text, None), drop_old=True)
 
     def add_event(self, text: str) -> None:
-        self.events.append(text)
+        self.events = (self.events + [text])[-50:]
         self._enqueue(("event", text, None))
 
     def set_events(self, texts) -> None:

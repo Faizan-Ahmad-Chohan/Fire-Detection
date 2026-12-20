@@ -179,15 +179,28 @@ class EventStore:
 class AsyncEventLogger:
     """Queue-backed logger: storage I/O off the capture/logic thread."""
 
-    def __init__(self, store: Optional[EventStore] = None) -> None:
+    def __init__(self, store: Optional[EventStore] = None,
+                 maxsize: int = 1000) -> None:
         self.store = store or EventStore()
-        self._queue: "queue.Queue[Optional[tuple]]" = queue.Queue()
+        self._queue: "queue.Queue[Optional[tuple]]" = queue.Queue(
+            maxsize=maxsize)
+        self._closed = False
+        self.dropped = 0  # submissions refused (closed/full), never silent
         self._thread = threading.Thread(
             target=self._run, name="event-logger", daemon=True)
         self._thread.start()
 
-    def submit(self, event: StateEvent, **kwargs) -> None:
-        self._queue.put((event, kwargs))
+    def submit(self, event: StateEvent, **kwargs) -> bool:
+        """Queue one event; False (counted in .dropped) if closed/full."""
+        if self._closed:
+            self.dropped += 1
+            return False
+        try:
+            self._queue.put_nowait((event, kwargs))
+            return True
+        except queue.Full:
+            self.dropped += 1
+            return False
 
     def _run(self) -> None:
         while True:
@@ -196,7 +209,10 @@ class AsyncEventLogger:
                 if item is None:
                     return
                 event, kwargs = item
-                self.store.log_event(event, **kwargs)
+                try:
+                    self.store.log_event(event, **kwargs)
+                except Exception:
+                    pass  # one bad row must not kill the logger thread
             finally:
                 self._queue.task_done()
 
@@ -210,10 +226,15 @@ class AsyncEventLogger:
         threading.Thread(target=_wait, daemon=True).start()
         return done.wait(timeout)
 
-    def close(self) -> None:
-        self.flush()
+    def close(self) -> bool:
+        """Flush and stop; returns False if writes were still pending."""
+        if self._closed:
+            return True
+        self._closed = True
+        flushed = self.flush()
         self._queue.put(None)
         self._thread.join(timeout=2.0)
+        return flushed and not self._thread.is_alive()
 
 
 _default_store: Optional[EventStore] = None

@@ -59,19 +59,25 @@ class RawDetection:
     bbox: tuple[int, int, int, int]  # x, y, w, h in full-frame coordinates
 
 
+_FIRE_CLASS_NAMES = {"fire", "flame", "flames", "wildfire", "campfire"}
+_SMOKE_CLASS_NAMES = {"smoke"}
+
+
 def classify_signal(class_name: str) -> Optional[str]:
     """Map a model class name to a fire/smoke signal, or None.
 
-    Token-based so COCO's "fire hydrant" does NOT count as fire, while
-    fine-tuned class names like "fire", "flame", "smoke", "wildfire" do.
+    Exact-name allowlist (Phase 8 fresh-eyes fix): token matching mapped
+    "fire extinguisher"/"fire truck" -> fire and "smoke detector" ->
+    smoke, which could raise a real ALARM. Only known fire/smoke class
+    names count; a fine-tuned model with other names must extend the
+    allowlists above deliberately.
     """
-    name = class_name.strip().lower().replace("_", " ").replace("-", " ")
-    if name == "fire hydrant":
-        return None
-    tokens = name.split()
-    if "smoke" in tokens:
+    name = (class_name.strip().lower().replace("_", " ").replace("-", " ")
+            .replace("/", " "))
+    name = " ".join(name.split())
+    if name in _SMOKE_CLASS_NAMES:
         return "smoke"
-    if "fire" in tokens or "flame" in tokens or "wildfire" in tokens:
+    if name in _FIRE_CLASS_NAMES:
         return "fire"
     return None
 
@@ -109,6 +115,10 @@ class DetectionEngine:
         self.imgsz = int(imgsz)
         self.roi = roi  # (x, y, w, h) in full-frame coordinates, or None
         self.conf_floor = float(conf_floor)
+        if not 0.0 <= self.conf_floor <= 0.55:
+            raise ValueError(
+                "conf_floor must be within [0, 0.55]; a higher floor would "
+                "silently raise the locked >0.55 candidate threshold")
         self._model = model
 
     def _load_model(self):
@@ -167,7 +177,12 @@ class DetectionEngine:
         offset_x = offset_y = 0
         if self.roi is not None:
             rx, ry, rw, rh = (int(v) for v in self.roi)
-            rx, ry = max(0, rx), max(0, ry)
+            if rx < 0:
+                rw += rx
+                rx = 0
+            if ry < 0:
+                rh += ry
+                ry = 0
             rw, rh = min(rw, frame_w - rx), min(rh, frame_h - ry)
             if rw <= 0 or rh <= 0:
                 raise DetectionError(f"ROI {self.roi} is outside the frame")
@@ -177,14 +192,13 @@ class DetectionEngine:
         for class_name, confidence, (x1, y1, x2, y2) in self._predict_raw(image):
             if confidence < self.conf_floor:
                 continue
-            x = int(round(x1)) + offset_x
-            y = int(round(y1)) + offset_y
-            w = int(round(x2 - x1))
-            h = int(round(y2 - y1))
-            x = min(max(x, 0), frame_w)
-            y = min(max(y, 0), frame_h)
-            w = min(w, frame_w - x)
-            h = min(h, frame_h - y)
+            # Clamp corners first, then derive w/h (Phase 8 fix: clamping
+            # x/y after computing w/h made boxes overshoot the frame).
+            cx1 = min(max(int(round(x1)) + offset_x, 0), frame_w)
+            cy1 = min(max(int(round(y1)) + offset_y, 0), frame_h)
+            cx2 = min(max(int(round(x2)) + offset_x, 0), frame_w)
+            cy2 = min(max(int(round(y2)) + offset_y, 0), frame_h)
+            x, y, w, h = cx1, cy1, cx2 - cx1, cy2 - cy1
             if w <= 0 or h <= 0:
                 continue
             detections.append(

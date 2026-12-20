@@ -71,8 +71,8 @@ This file tells the next session (or the next AI chat) exactly where things stan
   - Verified: pytest **55 passed** (8 new storage tests);
     `--storage-check` PASSED. Retention/cleanup deliberately not
     implemented (append-only rule).
-- **Phase 7: Integration & End-to-End Run** (built/verified, NOT yet
-  committed/pushed — awaiting user approval):
+- **Phase 7: Integration & End-to-End Run** (complete, pushed 4b15f5f;
+  laptop UI verified working by user 2026-12-20):
   - `pipeline.py`: FireDetectionPipeline wires ThreadedCapture ->
     DetectionEngine -> StateMachine -> AlertManager ->
     AsyncEventLogger; live sources process latest frame (skipped
@@ -91,8 +91,28 @@ This file tells the next session (or the next AI chat) exactly where things stan
     GUI headless fallback observed. NOT verified: Tkinter window
     visually / real webcam end-to-end / real fire-smoke (laptop +
     Phase 8 + fine-tuned weights).
+- **Phase 8: Testing & Demo Prep** (partial, NOT committed/pushed —
+  awaiting user approval; completion BLOCKED on trained model):
+  - `evaluate.py`: labelled-manifest harness through the real pipeline
+    (silenced alerting, temp storage); time-to-WARNING/ALARM, false
+    alarms, missed, event-level precision/recall/F1; scripted fake
+    detector + synthetic scenario generator (6 scenarios).
+  - `TESTING.md`: trap checklist, real-fire checklist (safety-first),
+    results table, demo script, regression commands.
+  - Verified: pytest **75 passed** (7 evaluate + 7 fresh-eyes regression tests); synthetic
+    scripted TP=2 FP=0 FN=0 TN=4, ALARM onset+9 frames; base COCO
+    model TP=0 FP=0 FN=2 TN=4 (honest miss, no fire/smoke classes);
+    all --*-check modes PASSED.
+  - Fresh-eyes review done (separate agent): clear bugs fixed
+    (GUI ALARM-drop, classify_signal allowlist, bbox clamp, credential
+    redaction, async-logger loss, buffer wait, per-frame exception
+    guard); remaining risks listed in MEMORY.md Phase 8.
+  - NOT done: real candle/smoke + extended nothing-happening runs —
+    need fine-tuned weights + user footage (TESTING.md §2-§3).
+    WARNING flapping under alternate-frame flicker logged in MEMORY.
 ## Current status
-Phases 1-7 built and verified. Phase 3 detection engine runs local
+Phases 1-7 built and verified; Phase 8 harness/docs done, real-fire
+validation blocked on a trained fire/smoke model. Phase 3 detection engine runs local
 YOLOv8-nano base weights (models/yolov8n.pt, gitignored, NOT committed);
 base COCO weights have no fire/smoke classes, so fire/smoke output is
 empty until a fine-tuned model is supplied via --weights /
@@ -107,19 +127,14 @@ commit/push each phase.
 - Webcam delivers ~1 FPS via DirectShow default format on the user's laptop; try MJPG FOURCC / explicit resolution in Phase 3.
 
 ## Files recently modified
-- Created: `pipeline.py`, `tests/test_pipeline.py`
-- Modified: `main.py`, `ingestion/buffer.py`, `ingestion/capture.py`,
-  `alerting/overlay.py`, `tests/test_smoke.py`, `README.md`,
-  `PHASES.md`, `MEMORY.md`, `HANDOFF.md`, `ARCHITECTURE.md`
+- Created: `evaluate.py`, `TESTING.md`, `tests/test_evaluate.py`
+- Modified: `README.md`, `PHASES.md`, `MEMORY.md`, `HANDOFF.md`
 
 ## Next task
-**Phase 8: Testing & Demo Prep** from `PHASES.md` (only when the user
-says start; read `KICKOFF_PROMPT.md` first), plus the parallel
-fire/smoke model decision (train own on a dataset vs pretrained
-weights — engine/pipeline already accept any weights via --weights /
-FIRE_MODEL_WEIGHTS). Laptop Phase 7 verification pending push + pull:
-`python main.py --source webcam` (UI window) and
-`python main.py --source webcam --no-gui --max-frames 90`.
+**Train/obtain fire/smoke model** (user decision: train own on dataset
+vs pretrained weights), then finish Phase 8: run `evaluate.py` +
+TESTING.md checklists with real candle/screen footage and extended
+nothing-happening run. Ask before commit/push Phase 8 harness/docs.
 
 ## Important instructions for the next session
 - Read `KICKOFF_PROMPT.md` first, then `AGENTS.md` and this file.

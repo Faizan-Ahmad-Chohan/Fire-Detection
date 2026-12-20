@@ -9,6 +9,7 @@ the buffer is full the oldest frame is discarded and counted.
 from __future__ import annotations
 
 import threading
+import time
 from collections import deque
 from typing import Optional
 
@@ -45,8 +46,13 @@ class FrameRingBuffer:
     def get(self, timeout: Optional[float] = None) -> Optional[Frame]:
         """Return the oldest frame, or None on timeout / closed+empty."""
         with self._cond:
-            if not self._items and not self._closed:
-                self._cond.wait(timeout=timeout)
+            deadline = None if timeout is None else time.monotonic() + timeout
+            while not self._items and not self._closed:
+                remaining = (None if deadline is None
+                             else deadline - time.monotonic())
+                if remaining is not None and remaining <= 0:
+                    break
+                self._cond.wait(timeout=remaining)
             if self._items:
                 self.get_count += 1
                 frame = self._items.popleft()
@@ -80,8 +86,13 @@ class FrameRingBuffer:
         loss is accounted, never silent. (None, 0) on timeout/closed.
         """
         with self._cond:
-            if not self._items and not self._closed:
-                self._cond.wait(timeout=timeout)
+            deadline = None if timeout is None else time.monotonic() + timeout
+            while not self._items and not self._closed:
+                remaining = (None if deadline is None
+                             else deadline - time.monotonic())
+                if remaining is not None and remaining <= 0:
+                    break
+                self._cond.wait(timeout=remaining)
             if not self._items:
                 return None, 0
             skipped = len(self._items) - 1

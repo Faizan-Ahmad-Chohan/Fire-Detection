@@ -222,3 +222,54 @@ Track here once an "Open question" from `PLAN.md` gets settled, so the reasoning
   inference at imgsz 320, NORMAL); GUI mode in VM correctly fell back
   to console (no display). NOT verified: Tkinter window visually, real
   webcam end-to-end, real fire/smoke — laptop + Phase 8.
+
+## Phase 8 decisions (2026-12-20)
+
+- **Evaluation harness** (`evaluate.py`): labelled JSON manifest
+  (expect alarm/no_alarm, onset_frame, fps) run through the real
+  pipeline with silenced alerting + temp-dir storage; reports
+  frames/seconds to WARNING/ALARM, false alarms, missed detections,
+  event-level precision/recall/F1; non-zero exit on FP/FN so it can
+  gate a demo. Scripted fake detector (per-scenario `fake` spec:
+  sustained/flicker/single) validates harness+logic without a model.
+- **Synthetic scenarios** generated locally (no downloads): flickering
+  fire, steady orange lamp trap, drifting smoke, empty room,
+  alternate-frame flicker, 9-frame brief fire; 90 frames @10fps,
+  onset frame 10. Scripted run: TP=2 FP=0 FN=0 TN=4, precision/recall/
+  F1=1.0, ALARM at onset+9 frames (0.9s) — the 10-consecutive rule.
+  Base COCO model run (imgsz 320): TP=0 FP=0 FN=2 TN=4, fire=0
+  smoke=0 — honest baseline, both alarm scenarios missed because base
+  weights have no fire/smoke classes. NOT a detection claim.
+- **WARNING flapping observed**: alternate-frame flicker produces a
+  WARNING->NORMAL transition pair every 2 frames (20 transitions),
+  each logged + evidence snapshot. ALARM correctly never reached, but
+  event/evidence spam under flicker is a known issue to revisit
+  (e.g. WARNING entry debounce) — do not change thresholds silently.
+- **Blocked on model**: real candle/smoke test and extended
+  nothing-happening run remain unchecked in PHASES.md; checklists +
+  demo script in `TESTING.md`. Phase 8 cannot complete until
+  fine-tuned fire/smoke weights exist.
+- **Verified Phase 8 run** (2026-12-20, VM): pytest 68 passed
+  (61 previous + 7 evaluate tests); --logic-check/--alert-check/
+  --storage-check/--ingest-check/--detect-check all PASSED.
+- **Fresh-eyes review** (separate agent, phases 1-7 @4b15f5f):
+  verdict NEEDS FIXES. Fixed in Phase 8 with regression tests
+  (`tests/test_fresh_eyes_fixes.py`, 75 tests total passing):
+  GUI queue could drop ALARM banner/close under frame flood;
+  classify_signal token matching ("fire extinguisher"->fire) replaced
+  with exact allowlist; bbox/ROI clamp overshoot; conf_floor could
+  silently raise locked threshold; IP-camera credentials printed in
+  errors/logs (now redacted); AsyncEventLogger submit-after-close
+  silently lost records (now counted, bounded queue, guarded thread);
+  ring-buffer single wait (spurious wakeup -> false timeout);
+  one detector/logic exception killed the pipeline (now per-frame
+  guard + frame_errors counter); unbounded transitions/events lists.
+  NOT fixed (recorded for later, in priority order): no live-source
+  reconnect after transient camera/IP failure; WARNING-flapping
+  evidence/DB flood (needs a logging-rate decision, not a threshold
+  change); second signal reaching ALARM emits no event and downgrade
+  events are misattributed; `.env` file is never loaded (env vars must
+  be set in the shell) and invalid env values traceback; notification
+  action_taken may claim a toast that failed; Ultralytics sync/offline
+  behaviour unverified and .pt pickle trust undocumented; >5s frame
+  gap makes ALARM unreachable with no user warning.

@@ -18,6 +18,12 @@ import sys
 import time
 
 
+def _redact(source):
+    from ingestion.capture import redact_source
+
+    return redact_source(source)
+
+
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Laptop-based AI fire & smoke detection (local only)."
@@ -131,7 +137,7 @@ def run_ingest_check(args: argparse.Namespace) -> int:
 
     if args.max_frames is None:
         args.max_frames = 300
-    print(f"Ingest check: source={args.source!r} max_frames={args.max_frames}")
+    print(f"Ingest check: source={_redact(args.source)!r} max_frames={args.max_frames}")
     count = 0
     shape = None
     started = time.perf_counter()
@@ -187,7 +193,7 @@ def run_detect_check(args: argparse.Namespace) -> int:
     except (DetectionError, ValueError) as exc:
         print(f"Detect check FAILED: {exc}")
         return 1
-    print(f"Detect check: source={args.source!r} max_frames={args.max_frames}")
+    print(f"Detect check: source={_redact(args.source)!r} max_frames={args.max_frames}")
     print(f"Weights: {engine.weights_path}  classes: {len(classes)}")
     if not engine.has_fire_smoke_classes():
         print(
@@ -461,7 +467,7 @@ def run_pipeline(args: argparse.Namespace) -> int:
         return 1
 
     print("Fire & Smoke Detection — full pipeline (Phase 7)")
-    print(f"Source: {args.source!r}  Weights: {engine.weights_path}  "
+    print(f"Source: {_redact(args.source)!r}  Weights: {engine.weights_path}  "
           f"classes: {len(classes)}  imgsz={args.imgsz}")
     if not engine.has_fire_smoke_classes():
         print("NOTE: this model has no fire/smoke classes (stock COCO base "

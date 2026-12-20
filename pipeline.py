@@ -49,7 +49,9 @@ class PipelineStats:
     inference_seconds: float = 0.0
     elapsed_seconds: float = 0.0
     final_state: str = "NORMAL"
-    transitions: list = field(default_factory=list)  # list[StateEvent]
+    transitions: list = field(default_factory=list)  # last 200 StateEvents
+    transition_count: int = 0
+    frame_errors: int = 0  # per-frame detector/logic failures survived
     stopped_reason: str = ""
 
     @property
@@ -72,7 +74,7 @@ class PipelineStats:
             f"Pipeline FPS: {self.fps:.1f}  "
             f"Inference: {self.inference_ms:.1f} ms/frame\n"
             f"Final state: {self.final_state}  "
-            f"Transitions: {len(self.transitions)}"
+            f"Transitions: {self.transition_count}"
             + (f"  Stopped: {self.stopped_reason}" if self.stopped_reason else "")
         )
 
@@ -196,7 +198,8 @@ class FireDetectionPipeline:
                 self.event_logger.submit(event, **kwargs)
             else:  # synchronous store (tests)
                 self.event_logger.log_event(event, **kwargs)
-        self.stats.transitions.append(event)
+        self.stats.transition_count += 1
+        self.stats.transitions = (self.stats.transitions + [event])[-200:]
         if self.on_event is not None:
             try:
                 self.on_event(event, actions)
@@ -241,7 +244,21 @@ class FireDetectionPipeline:
                 self.stats.skipped += skipped
 
                 t0 = time.perf_counter()
-                raw, result = self._detect(frame)
+                try:
+                    raw, result = self._detect(frame)
+                except Exception as exc:
+                    # One corrupt frame / inference failure must not end
+                    # fire watch (Phase 8 fresh-eyes). Count and continue;
+                    # sustained failure surfaces via stats.frame_errors.
+                    self.stats.frame_errors += 1
+                    self.stats.processed += 1
+                    if self.stats.frame_errors <= 3 or \
+                            self.stats.frame_errors % 100 == 0:
+                        self.printer(
+                            f"WARNING: detection failed on frame "
+                            f"{frame.frame_id} ({type(exc).__name__}: {exc}); "
+                            f"continuing ({self.stats.frame_errors} errors)")
+                    continue
                 self.stats.inference_seconds += time.perf_counter() - t0
                 self.stats.processed += 1
                 self.stats.raw_detections += len(raw)
@@ -255,10 +272,17 @@ class FireDetectionPipeline:
                         f"{d.confidence:.2f}" for d in raw)
                     self.printer(f"frame {frame.frame_id}: {detail}")
 
-                event = self.state_machine.update_state(
-                    result, frame=frame.image)
-                if event is not None:
-                    self._handle_event(event, frame, result)
+                try:
+                    event = self.state_machine.update_state(
+                        result, frame=frame.image)
+                    if event is not None:
+                        self._handle_event(event, frame, result)
+                except Exception as exc:
+                    self.stats.frame_errors += 1
+                    self.printer(
+                        f"WARNING: logic/alert/log failed on frame "
+                        f"{frame.frame_id} ({type(exc).__name__}: {exc}); "
+                        f"continuing")
 
                 if self.on_frame is not None:
                     try:
