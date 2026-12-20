@@ -30,11 +30,11 @@ Work through these in order. Each phase should be working and checked off before
 - [x] Test against a video with intentional flicker/false-positive-prone footage to confirm it doesn't false-trigger — simulated flicker/false-positive sequences (single frame, 9-on/1-off/9-on, at-threshold, borderline cool-down) in `tests/test_logic.py` + `main.py --logic-check`; real footage test awaits a fire/smoke model (Phase 8)
 
 ## Phase 5: Alerting & Local Response
-- [ ] Audio alarm on entering `ALARM` (`winsound`/`pygame`)
-- [ ] GUI overlay (Tkinter/PySide) with live feed + red ALERT banner
-- [ ] Local desktop notification
-- [ ] (Optional) Telegram/WhatsApp webhook or email via `smtplib`
-- [ ] Confirm alerting runs off the main capture thread and doesn't stall ingestion
+- [x] Audio alarm on entering `ALARM` (`winsound`/`pygame`) — `alerting/alerts.py`: repeating winsound.Beep pattern on Windows (terminal-bell fallback elsewhere) on a daemon thread; WARNING silent by default (`FIRE_WARNING_SOUND=1` for a soft beep); stops on NORMAL/downgrade. Verified with mocked backend + `--alert-check` in VM (bell only); real Windows sound awaits laptop run
+- [x] GUI overlay (Tkinter/PySide) with live feed + red ALERT banner — `alerting/overlay.py`: Tkinter banner (red ALARM / amber WARNING / green NORMAL) + live-feed image slot (`set_frame`, PPM, no PIL), own thread, queue updates. Built + unit-tested (style/PPM/headless-failure); NOT visually verified (VM has no display) and live-feed wiring is Phase 7 — laptop: `python main.py --alert-check --gui`
+- [x] Local desktop notification — best-effort, no new deps: notify-send (Linux) / osascript (macOS) / PowerShell WinRT toast (Windows), ALARM only, 30s cooldown (`FIRE_ALERT_COOLDOWN_SECONDS`); failure swallowed. NOT verified on the Windows laptop yet (VM has no notify-send/display)
+- [ ] (Optional) Telegram/WhatsApp webhook or email via `smtplib` — deliberately NOT implemented in Phase 5: needs user credentials + explicit opt-in (local-only rule); env vars scaffolded in `.env.example`; decide demo channels with user
+- [x] Confirm alerting runs off the main capture thread and doesn't stall ingestion — sound/notification/GUI all on daemon threads; unit test with a 1s-blocking sound backend proves `handle_state_event` returns in <0.5s; repeated ALARM events de-duplicated
 
 ## Phase 6: Persistence & Logging
 - [ ] Create SQLite database with the `events` table from `PLAN.md`

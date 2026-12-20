@@ -16,8 +16,7 @@ This file tells the next session (or the next AI chat) exactly where things stan
   - Verified: pytest **10 passed** (7 new ingestion tests, synthetic 1280×720 MP4); ingest-check 90-frame file: 90 received, shape (480, 640, 3), 0 dropped, ~150 FPS (VM).
   - **Webcam verified on the user's laptop** 2026-12-20: 90 frames at 640x480, ingest check PASSED, after switching Windows webcam capture to the DirectShow backend (MSMF failed with OnReadSample errors). Note: ~1 FPS observed; investigate MJPG format in Phase 3 benchmarking.
 
-- **Phase 3: AI & Computer Vision Engine** (built/verified, NOT yet
-  committed/pushed — awaiting user approval):
+- **Phase 3: AI & Computer Vision Engine** (complete, pushed 10c798e):
   - `detection/engine.py`: `DetectionEngine` + `run_inference(frame)`;
     configurable weights/imgsz/ROI/conf-floor; fire/flame/wildfire->fire,
     smoke->smoke mapping ("fire hydrant" excluded); debug raw detections;
@@ -33,8 +32,7 @@ This file tells the next session (or the next AI chat) exactly where things stan
   - NOT verified: real fire/smoke detection (needs fine-tuned weights —
     train-own step planned). Laptop verified 2026-12-20: person detected
     0.90-0.94 conf, inference 129 ms/frame (7.7 FPS) @640, PASSED.
-- **Phase 4: Temporal Filtering & Decision Logic** (built/verified, NOT
-  yet committed/pushed — awaiting user approval):
+- **Phase 4: Temporal Filtering & Decision Logic** (complete, pushed e8cd2f7; laptop `--logic-check` PASSED):
   - `logic/state_machine.py`: `StateMachine` + module `update_state()`;
     parallel fire/smoke streaks -> one overall NORMAL/WARNING/ALARM;
     >0.55 strictly, >=10 consecutive, reset-on-break, 30-clear-frame
@@ -43,12 +41,31 @@ This file tells the next session (or the next AI chat) exactly where things stan
   - `main.py --logic-check`: 6 simulated scenarios, prints transitions.
   - Verified: pytest **33 passed** (15 new logic tests);
     `--logic-check` PASSED. Real flicker footage awaits fire/smoke model.
+- **Phase 5: Alerting & Local Response** (built/verified, NOT yet
+  committed/pushed — awaiting user approval):
+  - `alerting/alerts.py`: `AlertManager` + module `handle_state_event()`
+    returning dispatched action names; console always; WARNING silent
+    by default; ALARM repeating winsound pattern (terminal-bell
+    fallback) on daemon thread, de-duplicated, stops on NORMAL/
+    downgrade; best-effort desktop toast (notify-send/osascript/
+    PowerShell WinRT) with 30s cooldown; backend failures swallowed.
+  - `alerting/overlay.py`: Tkinter banner (red/amber/green) + live-feed
+    image slot, own thread, queue updates, clean headless failure.
+  - `main.py --alert-check [--gui]`: simulated WARNING -> ALARM ->
+    NORMAL through real alerting.
+  - Verified: pytest **47 passed** (14 new alerting tests, mocked
+    backends, incl. non-blocking proof); `--alert-check` PASSED in VM
+    (terminal bell — not audible); `--gui` reported no display cleanly.
+  - NOT verified: Windows winsound audio, WinRT toast, Tkinter banner
+    visually — laptop: `python main.py --alert-check --gui`.
+    Remote channels (Telegram/WhatsApp/email) deliberately not
+    implemented (credentials + opt-in needed; env scaffolded).
 ## Current status
-Phases 1-4 built and verified. Phase 3 detection engine runs local
+Phases 1-5 built and verified. Phase 3 detection engine runs local
 YOLOv8-nano base weights (models/yolov8n.pt, gitignored, NOT committed);
 base COCO weights have no fire/smoke classes, so fire/smoke output is
 empty until a fine-tuned model is supplied via --weights /
-FIRE_MODEL_WEIGHTS. Alerting/storage are still stubs. Read `KICKOFF_PROMPT.md` before any phase;
+FIRE_MODEL_WEIGHTS. Storage is still a stub (Phase 6). Read `KICKOFF_PROMPT.md` before any phase;
 start the next phase only when the user says start; ask before
 commit/push each phase.
 
@@ -59,17 +76,18 @@ commit/push each phase.
 - Webcam delivers ~1 FPS via DirectShow default format on the user's laptop; try MJPG FOURCC / explicit resolution in Phase 3.
 
 ## Files recently modified
-- Created: `tests/test_logic.py`
-- Modified: `logic/state_machine.py`, `contracts.py`, `main.py`,
+- Created: `alerting/overlay.py`, `tests/test_alerting.py`
+- Modified: `alerting/alerts.py`, `alerting/__init__.py`, `main.py`,
   `.env.example`, `PHASES.md`, `MEMORY.md`, `HANDOFF.md`,
   `ARCHITECTURE.md`
 
 ## Next task
-**Phase 5: Alerting & Local Response** from `PHASES.md` (only when the
+**Phase 6: Persistence & Logging** from `PHASES.md` (only when the
 user says start; read `KICKOFF_PROMPT.md` first):
-- Audio alarm on ALARM, GUI overlay, desktop notification
-- Decide notification channels for demo (open question in PLAN.md)
-- Alerting must run off the capture thread
+- SQLite `events` table from PLAN.md; log every state transition with
+  action_taken (alerting already returns action names)
+- Timestamped evidence JPEG on WARNING/ALARM transitions
+- Append-only; logging off the capture thread
 - Parallel decision needed: source of a real fire/smoke model
   (train own on a dataset vs pretrained weights) — engine already
   accepts any weights via --weights / FIRE_MODEL_WEIGHTS

@@ -73,9 +73,11 @@ def update_state(result: DetectionResult) -> StateEvent | None:
 
 ### `alerting/`
 ```python
-def handle_state_event(event: StateEvent) -> None:
+def handle_state_event(event: StateEvent) -> list[str]:
     """Fires the audio alarm, GUI banner, and/or notifications appropriate to
-    event.new_state. Must not block the caller."""
+    event.new_state. Must not block the caller. Returns the action names
+    dispatched (e.g. ["console", "sound_start", "notification"]) so storage
+    can log action_taken (return value added Phase 5)."""
 ```
 
 ### `storage/`

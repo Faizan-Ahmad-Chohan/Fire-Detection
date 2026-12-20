@@ -31,7 +31,7 @@ Track here once an "Open question" from `PLAN.md` gets settled, so the reasoning
 
 - **`ALARM → NORMAL` cool-down:** decided Phase 4 (2026-12-20): 30 consecutive clear frames, then straight to NORMAL (no WARNING step). Qualifying frame during cool-down resets clear counter. Configurable via `FIRE_COOLDOWN_FRAMES`.
 - **Shared vs. parallel state machines for fire/smoke:** decided Phase 4 (2026-12-20): parallel per-signal streaks/states feeding one overall state (most severe wins); StateEvent only on overall transition, attributed to the triggering signal.
-- **Which notification channels ship for the demo:** *(not yet decided)*
+- **Which notification channels ship for the demo:** decided Phase 5 (2026-12-20): local only — console + audio alarm + Tkinter banner + best-effort desktop toast. Telegram/WhatsApp/email NOT implemented; they need user credentials and explicit opt-in (local-only rule) and remain scaffolded in `.env.example` until the user asks.
 
 ## Phase 1 decisions (2026-12-20)
 
@@ -132,3 +132,32 @@ Track here once an "Open question" from `PLAN.md` gets settled, so the reasoning
   fire/smoke independence, gap resets); `main.py --logic-check`
   PASSED all 6 simulated scenarios. Real flicker footage NOT tested —
   needs fire/smoke model (Phase 8).
+
+## Phase 5 decisions (2026-12-20)
+
+- **WARNING silent, ALARM loud**: WARNING = console + amber banner only
+  (no sound, no desktop toast) to avoid alarm fatigue from streaks that
+  never reach ALARM. `FIRE_WARNING_SOUND=1` enables one soft beep.
+  ALARM = repeating 3-beep winsound pattern (1000 Hz) every
+  `FIRE_ALARM_REPEAT_SECONDS` (default 2s pause) + red banner + desktop
+  toast. Sound stops on NORMAL or ALARM -> WARNING downgrade.
+- **De-duplication/cooldown**: repeated ALARM events never restart the
+  sound thread; desktop toast at most once per
+  `FIRE_ALERT_COOLDOWN_SECONDS` (default 30s). `handle_state_event`
+  returns dispatched action names for Phase 6 `action_taken` logging.
+- **No new dependencies**: winsound (Windows stdlib) with terminal-bell
+  fallback; Tkinter banner (stdlib) on its own thread with queue
+  updates and a PPM live-feed image slot (no PIL); desktop toast via
+  notify-send / osascript / PowerShell WinRT, best-effort, failures
+  swallowed and recorded in `last_error`, never raised.
+- **Never blocks**: sound/notification/GUI on daemon threads; test with
+  a 1s-blocking backend proves the caller returns in <0.5s.
+- **Verified Phase 5 run** (2026-12-20, VM): pytest 47 passed (14 new
+  alerting tests, mocked backends); `main.py --alert-check` PASSED
+  (WARNING silent -> ALARM sound_start+notification -> NORMAL
+  sound_stop; terminal-bell backend, so no audible sound in VM);
+  `--gui` correctly reported no display and continued. NOT verified:
+  real Windows winsound audio, WinRT toast, and the Tkinter banner
+  visually — all await the laptop run
+  (`python main.py --alert-check --gui`). Live-feed GUI wiring is
+  Phase 7 integration.

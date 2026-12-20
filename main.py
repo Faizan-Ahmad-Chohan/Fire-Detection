@@ -1,10 +1,12 @@
 """Entry point for the Fire & Smoke Detection System.
 
-Phases 2-4 are built: `--ingest-check` captures frames and reports
+Phases 2-5 are built: `--ingest-check` captures frames and reports
 count/FPS/shape/drops; `--detect-check` additionally runs YOLO inference
 per frame; `--logic-check` runs simulated detection sequences through
-the Phase 4 state machine (no camera/model needed). Alerting/storage
-and full pipeline wiring come in later phases (see PHASES.md).
+the Phase 4 state machine; `--alert-check` drives simulated
+WARNING -> ALARM -> NORMAL transitions through Phase 5 alerting
+(console/sound/notification/banner). Storage and full pipeline wiring
+come in later phases (see PHASES.md).
 """
 
 from __future__ import annotations
@@ -65,6 +67,19 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Phase 4 check: feed simulated detection sequences through "
         "the NORMAL/WARNING/ALARM state machine and print transitions "
         "(no camera or model needed), then exit",
+    )
+    parser.add_argument(
+        "--alert-check",
+        action="store_true",
+        help="Phase 5 check: simulated WARNING -> ALARM -> NORMAL "
+        "transitions through the alerting layer (console, sound, "
+        "desktop notification; no camera or model needed), then exit",
+    )
+    parser.add_argument(
+        "--gui",
+        action="store_true",
+        help="With --alert-check: also open the Tkinter ALERT banner "
+        "window (needs a display)",
     )
     parser.add_argument(
         "--buffer-size",
@@ -246,8 +261,77 @@ def run_logic_check(args: argparse.Namespace) -> int:
     return 0 if all_ok else 1
 
 
+def run_alert_check(args: argparse.Namespace) -> int:
+    """Phase 5 demo: state machine -> alerting, simulated detections.
+
+    Feeds 10 fire frames (WARNING then ALARM, alarm sound repeats),
+    holds briefly so the alarm is audible, then 30 clear frames
+    (cool-down -> NORMAL, sound stops). Uses the real AlertManager and
+    the real sound backend for this OS; in a VM/headless session the
+    sound may be a silent terminal bell.
+    """
+    from alerting.alerts import AlertConfig, AlertManager
+    from contracts import Detection, DetectionResult
+    from logic.state_machine import StateMachine
+
+    config = AlertConfig.from_env()
+    banner = None
+    if args.gui or config.gui_overlay:
+        from alerting.overlay import BannerOverlay
+
+        banner = BannerOverlay()
+        if banner.start():
+            print("GUI banner: opened")
+        else:
+            print("GUI banner: could not open (no display/Tkinter)")
+            banner = None
+    manager = AlertManager(config=config, banner=banner)
+    print(f"Alert check: sound backend={manager.sound_backend.name} "
+          f"sound_enabled={config.sound_enabled} "
+          f"warning_sound={config.warning_sound}")
+    print("Simulating: 10 fire frames, hold, 30 clear frames")
+
+    machine = StateMachine()
+    transitions = []
+
+    def feed(frame_id: int, dets) -> None:
+        result = DetectionResult(
+            frame_id=frame_id,
+            timestamp=frame_id * 0.1,
+            detections=[
+                Detection(signal_type=s, confidence=c, bbox=(0, 0, 10, 10))
+                for s, c in dets
+            ],
+        )
+        event = machine.update_state(result)
+        if event is not None:
+            actions = manager.handle_state_event(event)
+            transitions.append(event.new_state)
+            print(f"  actions: {', '.join(actions)}")
+
+    for i in range(10):
+        feed(i, (("fire", 0.9),))
+    print(f"Alarm sounding: {manager.alarm_sounding} "
+          "(holding ~2.5s so the alarm pattern repeats)")
+    time.sleep(2.5)
+    for i in range(10, 40):
+        feed(i, ())
+    manager.wait_idle(timeout=3.0)
+    print(f"Alarm sounding after all-clear: {manager.alarm_sounding}")
+    if manager.last_error:
+        print(f"Note: an alert backend reported: {manager.last_error}")
+    ok = transitions == ["WARNING", "ALARM", "NORMAL"] and not manager.alarm_sounding
+    print("Alert check " + ("PASSED" if ok else f"FAILED (transitions={transitions})"))
+    manager.stop()
+    if banner is not None:
+        banner.close()
+    return 0 if ok else 1
+
+
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
+    if args.alert_check:
+        return run_alert_check(args)
     if args.logic_check:
         return run_logic_check(args)
     if args.detect_check:
@@ -256,12 +340,14 @@ def main(argv: list[str] | None = None) -> int:
         return run_ingest_check(args)
     print(f"Source selected: {args.source}")
     print(
-        "Ingestion (Phase 2), detection (Phase 3) and logic (Phase 4) "
-        "are built; alerting/storage come in later phases. Try:"
+        "Ingestion (Phase 2), detection (Phase 3), logic (Phase 4) "
+        "and alerting (Phase 5) are built; storage/full wiring come "
+        "in later phases. Try:"
     )
     print(f"  python main.py --source {args.source} --ingest-check")
     print(f"  python main.py --source {args.source} --detect-check")
     print("  python main.py --logic-check")
+    print("  python main.py --alert-check")
     print("Verify your environment with: python check_env.py")
     return 0
 
