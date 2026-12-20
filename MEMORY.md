@@ -161,3 +161,31 @@ Track here once an "Open question" from `PLAN.md` gets settled, so the reasoning
   visually — all await the laptop run
   (`python main.py --alert-check --gui`). Live-feed GUI wiring is
   Phase 7 integration.
+
+## Phase 6 decisions (2026-12-20)
+
+- **Append-only enforced in API**: `storage/events.py` EventStore exposes
+  insert + query only (no update/delete/clear); snapshot filenames carry
+  timestamp+state+signal+sequence so writes never overwrite evidence.
+  Retention/cleanup deliberately NOT implemented (append-only rule);
+  revisit only with explicit user decision.
+- **Schema**: PLAN.md `events` table plus `previous_state` and `streak`
+  columns (Phase 4 StateEvent fields) so each row fully describes the
+  transition. Timestamp stored as ISO-8601 UTC text. Default DB
+  `data/events.db` (`FIRE_DB_PATH`), evidence in `evidence/`
+  (`FIRE_EVIDENCE_DIR`); both gitignored (incl. WAL sidecars).
+- **Snapshots**: WARNING/ALARM only, when a frame is available; bbox +
+  label drawn when detections are passed. NORMAL (all-clear) rows have
+  `evidence_path = NULL`.
+- **Never blocks/crashes**: connection-per-call under a lock (thread-safe,
+  WAL mode); failures set `last_error` and return None/[]/0 instead of
+  raising. `AsyncEventLogger` queue thread for Phase 7 wiring so storage
+  I/O stays off the capture thread.
+- **Demo isolation**: `main.py --storage-check` writes to a throwaway
+  temp-dir DB, never the real `data/events.db`, and queries rows back
+  for spot-checking.
+- **Verified Phase 6 run** (2026-12-20, VM): pytest 55 passed (8 new
+  storage tests: roundtrip, schema, append-only surface, snapshot
+  validity, no-overwrite, bad-path failure, 5-thread writes, async
+  logger); `--storage-check` PASSED (3 rows WARNING/ALARM/NORMAL,
+  evidence JPEGs present for WARNING/ALARM only).

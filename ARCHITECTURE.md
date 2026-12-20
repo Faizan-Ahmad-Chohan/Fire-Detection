@@ -82,9 +82,15 @@ def handle_state_event(event: StateEvent) -> list[str]:
 
 ### `storage/`
 ```python
-def log_event(event: StateEvent, action_taken: str, evidence_path: str | None) -> None:
-    """Writes one row to the events table and records the path to the saved
-    evidence JPEG, if one was captured."""
+def log_event(event: StateEvent, frame=None, actions=None) -> int | None:
+    """Appends one row to the events table (PLAN.md schema +
+    previous_state/streak), saving a timestamped evidence JPEG for
+    WARNING/ALARM transitions when a frame is available. `actions` is
+    the list returned by alerting.handle_state_event. Returns the row
+    id, or None on failure (never raises). Append-only: no
+    update/delete. Query via recent_events()/events_by_state()/
+    count_events(); AsyncEventLogger writes off the capture thread
+    (interface finalized Phase 6)."""
 ```
 
 ## Threading / concurrency notes

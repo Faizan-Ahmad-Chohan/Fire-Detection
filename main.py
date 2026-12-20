@@ -5,8 +5,9 @@ count/FPS/shape/drops; `--detect-check` additionally runs YOLO inference
 per frame; `--logic-check` runs simulated detection sequences through
 the Phase 4 state machine; `--alert-check` drives simulated
 WARNING -> ALARM -> NORMAL transitions through Phase 5 alerting
-(console/sound/notification/banner). Storage and full pipeline wiring
-come in later phases (see PHASES.md).
+(console/sound/notification/banner); `--storage-check` logs simulated
+transitions to a demo SQLite DB with evidence JPEGs and reads them
+back. Full pipeline wiring comes in Phase 7 (see PHASES.md).
 """
 
 from __future__ import annotations
@@ -74,6 +75,13 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Phase 5 check: simulated WARNING -> ALARM -> NORMAL "
         "transitions through the alerting layer (console, sound, "
         "desktop notification; no camera or model needed), then exit",
+    )
+    parser.add_argument(
+        "--storage-check",
+        action="store_true",
+        help="Phase 6 check: simulated WARNING -> ALARM -> NORMAL "
+        "transitions logged to a demo SQLite DB with evidence JPEGs, "
+        "then queried back and printed (no camera or model needed)",
     )
     parser.add_argument(
         "--gui",
@@ -328,8 +336,82 @@ def run_alert_check(args: argparse.Namespace) -> int:
     return 0 if ok else 1
 
 
+def run_storage_check(args: argparse.Namespace) -> int:
+    """Phase 6 demo: state machine -> storage, simulated detections.
+
+    Logs WARNING/ALARM/NORMAL transitions (with evidence JPEGs for
+    WARNING/ALARM) to a throwaway demo DB under the system temp dir,
+    so real evidence in data/events.db is never polluted, then queries
+    the rows back and prints them for spot-checking.
+    """
+    import tempfile
+    from pathlib import Path
+
+    import numpy as np
+
+    from contracts import Detection, DetectionResult
+    from logic.state_machine import StateMachine
+    from storage.events import EventStore
+
+    demo_dir = Path(tempfile.mkdtemp(prefix="fire-storage-check-"))
+    store = EventStore(db_path=demo_dir / "events.db",
+                       evidence_dir=demo_dir / "evidence")
+    print(f"Storage check: demo DB at {store.db_path}")
+    print("Simulating: 10 fire frames, then 30 clear frames")
+
+    machine = StateMachine()
+    frame_img = np.zeros((480, 640, 3), dtype=np.uint8)
+    frame_img[180:300, 260:380] = (0, 140, 255)  # orange "fire" blob
+    det = Detection(signal_type="fire", confidence=0.9,
+                    bbox=(260, 180, 120, 120))
+    logged = []
+
+    def feed(frame_id: int, dets) -> None:
+        result = DetectionResult(frame_id=frame_id,
+                                 timestamp=1_700_000_000.0 + frame_id * 0.1,
+                                 detections=list(dets))
+        event = machine.update_state(result)
+        if event is not None:
+            actions = {"WARNING": ["console", "warning_silent"],
+                       "ALARM": ["console", "sound_start", "notification"],
+                       "NORMAL": ["console", "sound_stop", "all_clear"]
+                       }[event.new_state]
+            row_id = store.log_event(event, frame=frame_img, actions=actions,
+                                     detections=dets)
+            logged.append((event.new_state, row_id))
+            print(f"  logged #{row_id}: {event.previous_state} -> "
+                  f"{event.new_state} ({event.signal_type} "
+                  f"conf={event.confidence:.2f} streak={event.streak})")
+
+    for i in range(10):
+        feed(i, (det,))
+    for i in range(10, 40):
+        feed(i, ())
+
+    rows = list(reversed(store.recent_events(limit=10)))
+    print(f"Queried back {len(rows)} row(s) from SQLite:")
+    for row in rows:
+        print(f"  id={row['id']} {row['timestamp']} state={row['state']} "
+              f"signal={row['signal_type']} conf={row['confidence']:.2f} "
+              f"actions={row['action_taken']} "
+              f"evidence={row['evidence_path']}")
+    evidence_ok = all(
+        (Path(r["evidence_path"]).exists() if r["state"] in ("WARNING", "ALARM")
+         else r["evidence_path"] is None)
+        for r in rows)
+    ok = ([s for s, _ in logged] == ["WARNING", "ALARM", "NORMAL"]
+          and len(rows) == 3 and evidence_ok
+          and store.count_events("ALARM") == 1)
+    if store.last_error:
+        print(f"Note: storage reported: {store.last_error}")
+    print("Storage check " + ("PASSED" if ok else "FAILED"))
+    return 0 if ok else 1
+
+
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
+    if args.storage_check:
+        return run_storage_check(args)
     if args.alert_check:
         return run_alert_check(args)
     if args.logic_check:
@@ -341,13 +423,14 @@ def main(argv: list[str] | None = None) -> int:
     print(f"Source selected: {args.source}")
     print(
         "Ingestion (Phase 2), detection (Phase 3), logic (Phase 4) "
-        "and alerting (Phase 5) are built; storage/full wiring come "
-        "in later phases. Try:"
+        "alerting (Phase 5) and storage (Phase 6) are built; full "
+        "wiring comes in Phase 7. Try:"
     )
     print(f"  python main.py --source {args.source} --ingest-check")
     print(f"  python main.py --source {args.source} --detect-check")
     print("  python main.py --logic-check")
     print("  python main.py --alert-check")
+    print("  python main.py --storage-check")
     print("Verify your environment with: python check_env.py")
     return 0
 

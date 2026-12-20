@@ -15,7 +15,10 @@ __pycache__/
 # Runtime data: evidence frames and local database are append-only
 # local records, not source code
 evidence/
+data/
 *.db
+*.db-wal
+*.db-shm
 *.sqlite
 *.sqlite3
 

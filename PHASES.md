@@ -37,10 +37,10 @@ Work through these in order. Each phase should be working and checked off before
 - [x] Confirm alerting runs off the main capture thread and doesn't stall ingestion — sound/notification/GUI all on daemon threads; unit test with a 1s-blocking sound backend proves `handle_state_event` returns in <0.5s; repeated ALARM events de-duplicated
 
 ## Phase 6: Persistence & Logging
-- [ ] Create SQLite database with the `events` table from `PLAN.md`
-- [ ] Log every state transition (not every frame) with timestamp, signal type, confidence, state, action taken
-- [ ] Save a timestamped evidence JPEG on every `WARNING`/`ALARM` transition
-- [ ] Spot-check logged data against what actually happened during a test run
+- [x] Create SQLite database with the `events` table from `PLAN.md` — `storage/events.py` EventStore, default `data/events.db` (`FIRE_DB_PATH`), PLAN schema + `previous_state`/`streak`; append-only (no update/delete API)
+- [x] Log every state transition (not every frame) with timestamp, signal type, confidence, state, action taken — ISO-8601 UTC timestamp, alerting action names joined into `action_taken`; failures recorded in `last_error`, never crash the pipeline; `AsyncEventLogger` for off-thread writes
+- [x] Save a timestamped evidence JPEG on every `WARNING`/`ALARM` transition — unique filenames in `evidence/` (`FIRE_EVIDENCE_DIR`), bbox annotation when detections supplied, never overwrites; NORMAL transitions get no snapshot
+- [x] Spot-check logged data against what actually happened during a test run — `main.py --storage-check` (demo DB in temp dir): WARNING/ALARM/NORMAL rows queried back matching the simulated sequence, evidence files exist; real-run spot-check is Phase 7/8
 
 ## Phase 7: Integration & End-to-End Run
 - [ ] Wire all stages together in `main.py`

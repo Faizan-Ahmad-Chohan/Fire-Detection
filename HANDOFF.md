@@ -41,8 +41,8 @@ This file tells the next session (or the next AI chat) exactly where things stan
   - `main.py --logic-check`: 6 simulated scenarios, prints transitions.
   - Verified: pytest **33 passed** (15 new logic tests);
     `--logic-check` PASSED. Real flicker footage awaits fire/smoke model.
-- **Phase 5: Alerting & Local Response** (built/verified, NOT yet
-  committed/pushed — awaiting user approval):
+- **Phase 5: Alerting & Local Response** (complete, pushed c88d1e1;
+  laptop `--alert-check` PASSED):
   - `alerting/alerts.py`: `AlertManager` + module `handle_state_event()`
     returning dispatched action names; console always; WARNING silent
     by default; ALARM repeating winsound pattern (terminal-bell
@@ -56,16 +56,27 @@ This file tells the next session (or the next AI chat) exactly where things stan
   - Verified: pytest **47 passed** (14 new alerting tests, mocked
     backends, incl. non-blocking proof); `--alert-check` PASSED in VM
     (terminal bell — not audible); `--gui` reported no display cleanly.
-  - NOT verified: Windows winsound audio, WinRT toast, Tkinter banner
-    visually — laptop: `python main.py --alert-check --gui`.
-    Remote channels (Telegram/WhatsApp/email) deliberately not
+  - Remote channels (Telegram/WhatsApp/email) deliberately not
     implemented (credentials + opt-in needed; env scaffolded).
+- **Phase 6: Persistence & Logging** (built/verified, NOT yet
+  committed/pushed — awaiting user approval):
+  - `storage/events.py`: `EventStore` (append-only SQLite, PLAN schema
+    + previous_state/streak, default `data/events.db` via
+    `FIRE_DB_PATH`), evidence JPEGs on WARNING/ALARM (unique names,
+    bbox annotation, `evidence/` via `FIRE_EVIDENCE_DIR`), query
+    helpers `recent_events`/`events_by_state`/`count_events`,
+    `AsyncEventLogger` queue thread; failures never raise.
+  - `main.py --storage-check`: simulated transitions -> demo temp DB
+    -> rows queried back and printed.
+  - Verified: pytest **55 passed** (8 new storage tests);
+    `--storage-check` PASSED. Retention/cleanup deliberately not
+    implemented (append-only rule).
 ## Current status
-Phases 1-5 built and verified. Phase 3 detection engine runs local
+Phases 1-6 built and verified. Phase 3 detection engine runs local
 YOLOv8-nano base weights (models/yolov8n.pt, gitignored, NOT committed);
 base COCO weights have no fire/smoke classes, so fire/smoke output is
 empty until a fine-tuned model is supplied via --weights /
-FIRE_MODEL_WEIGHTS. Storage is still a stub (Phase 6). Read `KICKOFF_PROMPT.md` before any phase;
+FIRE_MODEL_WEIGHTS. Read `KICKOFF_PROMPT.md` before any phase;
 start the next phase only when the user says start; ask before
 commit/push each phase.
 
@@ -76,18 +87,19 @@ commit/push each phase.
 - Webcam delivers ~1 FPS via DirectShow default format on the user's laptop; try MJPG FOURCC / explicit resolution in Phase 3.
 
 ## Files recently modified
-- Created: `alerting/overlay.py`, `tests/test_alerting.py`
-- Modified: `alerting/alerts.py`, `alerting/__init__.py`, `main.py`,
-  `.env.example`, `PHASES.md`, `MEMORY.md`, `HANDOFF.md`,
+- Created: `tests/test_storage.py`
+- Modified: `storage/events.py`, `storage/__init__.py`, `main.py`,
+  `.env.example`, `.gitignore`, `PHASES.md`, `MEMORY.md`, `HANDOFF.md`,
   `ARCHITECTURE.md`
 
 ## Next task
-**Phase 6: Persistence & Logging** from `PHASES.md` (only when the
-user says start; read `KICKOFF_PROMPT.md` first):
-- SQLite `events` table from PLAN.md; log every state transition with
-  action_taken (alerting already returns action names)
-- Timestamped evidence JPEG on WARNING/ALARM transitions
-- Append-only; logging off the capture thread
+**Phase 7: Integration & End-to-End Run** from `PHASES.md` (only when
+the user says start; read `KICKOFF_PROMPT.md` first):
+- Wire ingestion -> detection -> logic -> alerting + storage in main.py
+  (AsyncEventLogger off capture thread; overlay live feed)
+- Full end-to-end pass: webcam -> detection -> filtering -> alert ->
+  logged evidence (with base weights fire/smoke stays empty until a
+  fine-tuned model exists — be honest about that in the run)
 - Parallel decision needed: source of a real fire/smoke model
   (train own on a dataset vs pretrained weights) — engine already
   accepts any weights via --weights / FIRE_MODEL_WEIGHTS
