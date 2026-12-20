@@ -9,11 +9,11 @@ Work through these in order. Each phase should be working and checked off before
 - [x] Confirm Python 3.10+, OpenCV, and a YOLO/Ultralytics install all work with a "hello world" script
 
 ## Phase 2: Input & Ingestion
-- [ ] Capture frames from a webcam via `cv2.VideoCapture`
-- [ ] Capture frames from a test video file (MP4) using the same interface
-- [ ] Downscale frames to 640×480
-- [ ] Implement the ring buffer/queue between capture and the rest of the pipeline
-- [ ] Verify the capture loop doesn't stall or drop frames excessively
+- [ ] Capture frames from a webcam via `cv2.VideoCapture` — code path implemented and fails cleanly with no camera; NOT yet verified on a real webcam (run on laptop: `python main.py --source webcam --ingest-check --max-frames 90`)
+- [x] Capture frames from a test video file (MP4) using the same interface
+- [x] Downscale frames to 640×480
+- [x] Implement the ring buffer/queue between capture and the rest of the pipeline
+- [x] Verify the capture loop doesn't stall or drop frames excessively (synthetic 90-frame file: 90 received, 0 dropped, ~150 FPS in VM; bounded drop-oldest verified by test)
 
 ## Phase 3: AI & Computer Vision Engine
 - [ ] Load a YOLOv8-nano or YOLOv11-nano model locally

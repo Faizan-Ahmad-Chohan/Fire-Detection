@@ -56,3 +56,23 @@ Track here once an "Open question" from `PLAN.md` gets settled, so the reasoning
 - **Verified Phase 1 run** (2026-12-20): Python 3.12.3, OpenCV 5.1.0,
   NumPy 2.5.5, Ultralytics 8.4.250, torch 2.16.0+cpu; `check_env.py`
   ALL CHECKS PASSED; `pytest` 3 passed.
+
+## Phase 2 decisions (2026-12-20)
+
+- **Source parsing** (`ingestion/capture.py:parse_source`): `"webcam"` → index 0,
+  digit string → camera index, `rtsp://`/`http(s)://` → IP camera URL,
+  anything else → video file path (must exist, else `CaptureError` with a
+  clear message). Same `capture_frames(source)` interface for all kinds.
+- **Ring buffer policy**: bounded (default 30 frames), drop-oldest on
+  overflow with a `dropped` counter. Capture never blocks on a slow
+  consumer and memory never grows unbounded (AGENTS.md rule).
+- **ThreadedCapture**: producer thread runs `capture_frames` into the
+  buffer; producer errors surface to the consumer as `CaptureError`;
+  live sources fail cleanly after 30 consecutive read failures instead of
+  hanging; video files end normally at EOF.
+- **Downscale once in ingestion** to 640×480 (`INTER_AREA` when shrinking).
+- **Verified Phase 2 run** (2026-12-20, VM, no camera): pytest 10 passed
+  (7 new ingestion tests on a synthetic 1280×720 MP4); ingest-check on
+  90-frame synthetic file: 90 received, shape (480, 640, 3), 0 dropped,
+  ~150 FPS. Webcam NOT verified here (no camera device; clean
+  `CaptureError` observed) — laptop check still pending.
