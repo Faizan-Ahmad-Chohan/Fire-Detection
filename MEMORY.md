@@ -273,3 +273,26 @@ Track here once an "Open question" from `PLAN.md` gets settled, so the reasoning
   action_taken may claim a toast that failed; Ultralytics sync/offline
   behaviour unverified and .pt pickle trust undocumented; >5s frame
   gap makes ALARM unreachable with no user warning.
+
+## Modern dashboard UI + alarm controls (2026-12-21)
+- User found Tkinter UI poor; added local-only dark SOC dashboard in
+  `web_ui/` (stdlib http.server on 127.0.0.1:8766, no CDN/deps): MJPEG
+  annotated feed, NORMAL/WARNING/ALARM banner (pulsing alarm), stat
+  cards, fire/smoke streak bars, detections, SQLite events, evidence
+  thumbnails, Start/Stop + source selector. `main.py --modern-ui
+  [--port]`; `desktop_app.py` launcher (pywebview if present else
+  browser, exe-relative paths). Tkinter remains default/fallback.
+  Detection logic/thresholds unchanged.
+- Alarm controls (AlertManager, thread-safe): silence (indefinite or
+  timed 1/5 min with countdown + auto-resume if still ALARM),
+  acknowledge (logged to events), reset operator state only (never
+  fakes state machine; sound resumes if still ALARM), master sound
+  and notification toggles, test sound, keyboard M. Silence/ack
+  auto re-arm on NORMAL. winsound has no volume control (system
+  volume applies). API: /api/alarm/{silence,ack,reset,test},
+  /api/settings; status JSON carries silenced/acknowledged/
+  sound_enabled/silence_remaining.
+- Verified: pytest 81 passed (3 web UI + 3 alarm-control tests new);
+  bounded synthetic modern-UI run with real fire_smoke.pt weights:
+  30 frames processed, endpoints + alarm controls returned 200.
+  Not visually verified in VM (no display); laptop check pending.

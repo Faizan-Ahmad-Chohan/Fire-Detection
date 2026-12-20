@@ -243,6 +243,10 @@ class AlertManager:
         self._workers: list[threading.Thread] = []
         self._last_notification_at: Optional[float] = None
         self.last_error: Optional[str] = None
+        self._silenced_until: Optional[float] = None  # None=not silenced
+        self._silence_indefinite = False
+        self._acknowledged = False
+        self.operator_log: list[str] = []
 
     @property
     def state(self) -> str:
@@ -256,6 +260,109 @@ class AlertManager:
             and self._alarm_stop is not None
             and not self._alarm_stop.is_set()
         )
+
+    @property
+    def silenced(self) -> bool:
+        if self._silence_indefinite:
+            return True
+        return (self._silenced_until is not None
+                and self._clock() < self._silenced_until)
+
+    @property
+    def silence_remaining(self) -> float:
+        if self._silence_indefinite:
+            return -1.0  # until NORMAL / reset
+        if self._silenced_until is None:
+            return 0.0
+        return max(0.0, self._silenced_until - self._clock())
+
+    @property
+    def acknowledged(self) -> bool:
+        return self._acknowledged
+
+    def alarm_status(self) -> dict:
+        return {
+            "silenced": self.silenced,
+            "silence_remaining": round(self.silence_remaining, 1),
+            "acknowledged": self._acknowledged,
+            "sound_enabled": self.config.sound_enabled,
+            "notification_enabled": self.config.desktop_notification,
+            "alarm_sounding": self.alarm_sounding,
+            "operator_log": list(self.operator_log[-10:]),
+        }
+
+    def silence(self, seconds: Optional[float] = None) -> dict:
+        """Stop alarm sound now. seconds=None: until NORMAL/reset.
+        State machine state is untouched; banner stays ALARM."""
+        with self._lock:
+            if seconds is None:
+                self._silence_indefinite = True
+                self._silenced_until = None
+            else:
+                self._silence_indefinite = False
+                self._silenced_until = self._clock() + max(0.0, seconds)
+            self.operator_log.append(
+                f"silenced ({'until clear' if seconds is None else f'{seconds:.0f}s'})")
+        self._stop_alarm_sound()
+        self.printer("[ALARM] Silenced by operator")
+        if seconds:
+            def _resume():
+                time.sleep(max(0.0, seconds))
+                if self._state == "ALARM" and not self.silenced:
+                    self._start_alarm_sound()
+            threading.Thread(target=_resume, daemon=True).start()
+        return self.alarm_status()
+
+    def acknowledge(self) -> dict:
+        """Operator aware: stop sound, mark acked, log it."""
+        with self._lock:
+            self._acknowledged = True
+            self._silence_indefinite = True
+            self.operator_log.append("acknowledged")
+        self._stop_alarm_sound()
+        self.printer("[ALARM] Acknowledged by operator")
+        return self.alarm_status()
+
+    def reset_operator_state(self) -> dict:
+        """Clear silence/ack only. Does NOT change detection state;
+        if still ALARM and sound enabled, alarm resumes."""
+        with self._lock:
+            self._silence_indefinite = False
+            self._silenced_until = None
+            self._acknowledged = False
+            self.operator_log.append("operator state reset")
+            state = self._state
+        if state == "ALARM":
+            self._start_alarm_sound()
+        return self.alarm_status()
+
+    def set_sound_enabled(self, enabled: bool) -> dict:
+        with self._lock:
+            self.config.sound_enabled = bool(enabled)
+            state = self._state
+        if not enabled:
+            self._stop_alarm_sound()
+        elif state == "ALARM" and not self.silenced:
+            self._start_alarm_sound()
+        return self.alarm_status()
+
+    def set_notification_enabled(self, enabled: bool) -> dict:
+        with self._lock:
+            self.config.desktop_notification = bool(enabled)
+        return self.alarm_status()
+
+    def test_sound(self) -> dict:
+        """Play one alarm pattern (async). Note: winsound.Beep has no
+        volume control; loudness follows Windows system volume."""
+        if self.config.sound_enabled:
+            self._dispatch(self.sound_backend.alarm_once)
+        return self.alarm_status()
+
+    def _rearm(self) -> None:
+        with self._lock:
+            self._silence_indefinite = False
+            self._silenced_until = None
+            self._acknowledged = False
 
     # -- internal helpers ---------------------------------------------------
 
@@ -274,7 +381,7 @@ class AlertManager:
 
     def _start_alarm_sound(self) -> bool:
         """Start the repeating alarm thread; False if already sounding."""
-        if not self.config.sound_enabled or self.alarm_sounding:
+        if not self.config.sound_enabled or self.alarm_sounding or self.silenced:
             return False
         stop = threading.Event()
         self._alarm_stop = stop
@@ -342,6 +449,8 @@ class AlertManager:
                 actions.append("deduped")  # sound already running
             if self._start_alarm_sound():
                 actions.append("sound_start")
+            elif self.silenced:
+                actions.append("sound_silenced")
             elif not self.config.sound_enabled:
                 actions.append("sound_disabled")
             if self._notify_alarm(event):
@@ -359,6 +468,7 @@ class AlertManager:
         else:  # NORMAL
             if self._stop_alarm_sound():
                 actions.append("sound_stop")
+            self._rearm()  # next alarm sounds again
             actions.append("all_clear")
         return actions
 

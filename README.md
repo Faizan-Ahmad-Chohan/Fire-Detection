@@ -111,6 +111,29 @@ python main.py --source webcam --no-gui --max-frames 300 --debug
 python main.py --source webcam --weights models/fire-smoke.pt
 ```
 
+### Modern dashboard UI (recommended)
+
+Dark enterprise-style console (live feed, state banner, stats, streaks,
+events, evidence, alarm controls). Local only on `127.0.0.1`, no internet
+needed. Windows CMD:
+
+```bat
+cd /d "D:\Fire Detection\Fire Detection"
+git pull
+.venv\Scripts\python.exe models\get_fire_smoke_weights.py
+.venv\Scripts\python.exe main.py --modern-ui --weights models\fire_smoke.pt
+```
+
+The browser opens at `http://127.0.0.1:8766/` — press **Start
+Monitoring**. Alarm controls: **Silence** (or press `M`), Silence
+1/5 min with countdown, **Acknowledge**, **Reset/Clear** (clears
+silence/ack only; state stays ALARM while fire is detected), **Test
+Sound**, and sound/notification toggles. Silence auto re-arms when the
+system returns to NORMAL. Volume follows Windows system volume
+(`winsound` has no volume control). Or run `python desktop_app.py`
+for a native window (pywebview if installed, else browser). The
+Tkinter UI remains the default fallback.
+
 > **Model note:** the stock YOLOv8-nano base weights are trained on COCO
 > (everyday objects) and have **no fire/smoke classes** — with them the
 > pipeline runs end-to-end and shows raw detections (person, chair, ...),
