@@ -24,6 +24,7 @@ data/
 
 # Model weights (downloaded in Phase 3)
 *.pt
+!models/fire_smoke.pt
 *.onnx
 
 # Training outputs (train.py): checkpoints, plots, generated data yaml
