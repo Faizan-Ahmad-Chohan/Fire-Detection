@@ -18,6 +18,7 @@ never stall the camera read and memory stays bounded.
 from __future__ import annotations
 
 import os
+import sys
 import threading
 import time
 from typing import Iterator, Optional, Union
@@ -75,6 +76,22 @@ def _downscale(image):
     )
 
 
+def _open_capture(value, kind):
+    """Open a VideoCapture, preferring DirectShow for Windows webcams.
+
+    OpenCV's default Windows backend (MSMF) fails on some laptops with
+    OnReadSample errors (-1072875772) even when the camera works in other
+    apps; DirectShow (CAP_DSHOW) is the reliable path for local webcams.
+    Falls back to the default backend if DirectShow cannot open it.
+    """
+    if kind == "webcam" and sys.platform.startswith("win"):
+        cap = cv2.VideoCapture(value, cv2.CAP_DSHOW)
+        if cap.isOpened():
+            return cap
+        cap.release()
+    return cv2.VideoCapture(value)
+
+
 def capture_frames(
     source: Union[str, int], max_frames: Optional[int] = None
 ) -> Iterator[Frame]:
@@ -87,7 +104,7 @@ def capture_frames(
     stops delivering frames.
     """
     value, kind = parse_source(source)
-    cap = cv2.VideoCapture(value)
+    cap = _open_capture(value, kind)
     if not cap.isOpened():
         cap.release()
         raise CaptureError(
