@@ -37,3 +37,16 @@ fire/smoke YOLO dataset (HuggingFace: betasecond/jimei-fire-smoke-yolo-dataset,
 no declared license - learning/semester-project use). Validation:
 precision 0.774, recall 0.661, mAP50 0.742. A full-dataset model
 (9,156 images) will replace this file when training completes.
+
+## fire_smoke_epoch7.pt (full-dataset checkpoint, epoch 7/30)
+
+Interim checkpoint of full-dataset training (9,156 train images), best
+so far: precision 0.734, recall 0.590, mAP50 0.663, mAP50-95 0.358 on
+the 872-image validation split. Stored base64-encoded in
+`weights_b64_epoch7/`; rebuild once after pulling:
+
+    python models/get_fire_smoke_epoch7_weights.py
+
+Then run with:
+
+    python main.py --modern-ui --weights models/fire_smoke_epoch7.pt
