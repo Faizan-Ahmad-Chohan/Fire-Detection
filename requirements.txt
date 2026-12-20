@@ -1,0 +1,18 @@
+# Fire & Smoke Detection System — Python 3.10+
+# CPU-friendly by default (see AGENTS.md): ultralytics pulls in PyTorch;
+# on a laptop without a GPU the CPU wheel is used automatically.
+# For a smaller CPU-only install you may first install torch from the
+# CPU index: pip install torch --index-url https://download.pytorch.org/whl/cpu
+
+# Video capture / frame processing. Headless build: no GUI windows from
+# OpenCV itself (the app GUI is Tkinter/PySide, Phase 5); works on
+# servers/CI and laptops alike.
+opencv-python-headless>=4.8
+numpy>=1.24
+
+# YOLO detection (YOLOv8-nano / YOLOv11-nano), local inference.
+# Model weights (*.pt) are downloaded in Phase 3 and are gitignored.
+ultralytics>=8.0
+
+# Tests
+pytest>=7.0

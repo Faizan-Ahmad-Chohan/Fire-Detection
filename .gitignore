@@ -1,0 +1,29 @@
+# Virtual environments
+venv/
+.venv/
+env/
+
+# Secrets — real credentials never go in git (see AGENTS.md)
+.env
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# Runtime data: evidence frames and local database are append-only
+# local records, not source code
+evidence/
+*.db
+*.sqlite
+*.sqlite3
+
+# Model weights (downloaded in Phase 3)
+*.pt
+*.onnx
+
+# Build artifacts
+build/
+dist/
+*.spec

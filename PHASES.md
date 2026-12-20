@@ -3,10 +3,10 @@
 Work through these in order. Each phase should be working and checked off before moving to the next — don't jump ahead to Stage 2 logic while Stage 1 is still unreliable. Check the architecture details for each phase against `PLAN.md`.
 
 ## Phase 1: Project Foundation
-- [ ] Initialize repo structure (`ingestion/`, `detection/`, `logic/`, `alerting/`, `storage/`)
-- [ ] Set up virtual environment and `requirements.txt`
-- [ ] Add `.env.example` and `.gitignore` (exclude real `.env`, saved evidence frames, local SQLite file)
-- [ ] Confirm Python 3.10+, OpenCV, and a YOLO/Ultralytics install all work with a "hello world" script
+- [x] Initialize repo structure (`ingestion/`, `detection/`, `logic/`, `alerting/`, `storage/`)
+- [x] Set up virtual environment and `requirements.txt`
+- [x] Add `.env.example` and `.gitignore` (exclude real `.env`, saved evidence frames, local SQLite file)
+- [x] Confirm Python 3.10+, OpenCV, and a YOLO/Ultralytics install all work with a "hello world" script
 
 ## Phase 2: Input & Ingestion
 - [ ] Capture frames from a webcam via `cv2.VideoCapture`

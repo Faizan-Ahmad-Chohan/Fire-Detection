@@ -30,3 +30,29 @@ Track here once an "Open question" from `PLAN.md` gets settled, so the reasoning
 - **`ALARM → NORMAL` cool-down:** *(not yet decided)*
 - **Shared vs. parallel state machines for fire/smoke:** *(not yet decided)*
 - **Which notification channels ship for the demo:** *(not yet decided)*
+
+## Phase 1 decisions (2026-12-20)
+
+- **Headless OpenCV** (`opencv-python-headless`) in `requirements.txt`: the
+  app GUI is Tkinter/PySide (Phase 5), so OpenCV needs no GUI windows of its
+  own; headless also works on CI/servers. Note: ultralytics pulls in
+  `opencv-python` (non-headless) as its own dependency, so both end up
+  installed at the same version — harmless so far, watch for GUI conflicts
+  in Phase 5.
+- **CPU-only PyTorch**: installed torch/torchvision from the PyTorch CPU
+  index (`download.pytorch.org/whl/cpu`) before ultralytics, per the
+  CPU-friendly rule in `AGENTS.md`. The default PyPI torch wheel is much
+  larger (547 MB, CUDA-bundled) and its download failed mid-way here; the
+  CPU wheel installed cleanly. `requirements.txt` documents this option.
+- **Venv outside the repo** for verification (never committed); on the
+  user's laptop a normal in-repo `venv/` is fine because `.gitignore`
+  excludes it.
+- **Model weights deferred to Phase 3**: Phase 1 only verifies the
+  Ultralytics/YOLO import (`check_env.py`); no `*.pt` downloaded.
+- **Duplicate docs merged, not just deleted**: Mermaid diagram from
+  `README (1).md` → `README.md`; two extra workflow rules from
+  `AGENTS (1).md` → `AGENTS.md`; the four `SKILL*.md` files are four
+  distinct skills, now at `.skills/<name>/SKILL.md`.
+- **Verified Phase 1 run** (2026-12-20): Python 3.12.3, OpenCV 5.1.0,
+  NumPy 2.5.5, Ultralytics 8.4.250, torch 2.16.0+cpu; `check_env.py`
+  ALL CHECKS PASSED; `pytest` 3 passed.

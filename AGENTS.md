@@ -70,4 +70,6 @@ pytest
 2. Check the relevant section of `PLAN.md` before changing architecture-level behavior.
 3. Work one phase/task at a time from `PHASES.md` rather than attempting the whole pipeline in one pass.
 4. Log any non-obvious decision or discovery in `MEMORY.md` as you go.
-5. Before finishing a session, update `HANDOFF.md` with what's done, what's next, and anything half-finished.
+5. Before checking off a `PHASES.md` item: test every touched module on its own (see `.skills/test-every-component`), not just an end-to-end pass.
+6. Before marking a phase complete: get it reviewed by a fresh agent session with no memory of this conversation (see `.skills/fresh-eyes-review`) — never self-certify from inside the same chat that wrote the code.
+7. Before finishing a session, update `HANDOFF.md` with what's done, what's next, and anything half-finished.

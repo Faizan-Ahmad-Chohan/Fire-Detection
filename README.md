@@ -10,6 +10,47 @@ The system watches a live video feed and classifies each frame as fire, smoke, o
 
 ## Architecture & execution flow
 
+```mermaid
+flowchart TB
+    subgraph S1["① Input & Ingestion"]
+        A1["Webcam / IP Camera / Video File"] --> A2["OpenCV VideoCapture, 15–30 FPS"]
+        A2 --> A3["Downscale to 640×480 + Ring Buffer"]
+    end
+
+    subgraph S2["② AI & Computer Vision Engine"]
+        B1["Pre-processing & ROI"] --> B2["YOLOv8-nano / YOLOv11-nano, local CPU/GPU"]
+        B2 --> B3["Fire Detection: bbox + confidence"]
+        B2 --> B4["Smoke Detection: haze/patch regions"]
+    end
+
+    subgraph S3["③ Temporal Filtering & Decision Logic"]
+        C1{"Confidence > 0.55?"}
+        C1 -- No --> C0["Discard"]
+        C1 -- Yes --> C2["Count Consecutive Frames"]
+        C2 --> C3{"≥10 Consecutive Frames?"}
+        C3 -- No, streak breaks --> C0
+        C3 -- Yes --> C4["State: NORMAL → WARNING → ALARM"]
+    end
+
+    subgraph S4["④ Alerting & Local Response"]
+        D1["Audio Alarm"]
+        D2["GUI Overlay + Red ALERT Banner"]
+        D3["Notifications: Desktop / Telegram / WhatsApp / Email"]
+        D4[("SQLite Event Log")]
+        D5["Saved Evidence JPEG"]
+    end
+
+    A3 --> B1
+    B3 --> C1
+    B4 --> C1
+    C4 --> D1
+    C4 --> D2
+    C4 --> D3
+    C4 --> D4
+    C4 --> D5
+    C0 -.-> A3
+```
+
 **1. Input & Ingestion**
 - Reads frames from a laptop webcam, IP camera, or test video file via `OpenCV VideoCapture` at 15–30 FPS
 - Downscales frames to 640×480 and holds them in a ring buffer queue before handing them to the detector
