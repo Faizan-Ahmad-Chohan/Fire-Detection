@@ -31,14 +31,24 @@ This file tells the next session (or the next AI chat) exactly where things stan
     COCO detections, fire=0 smoke=0 (expected, base weights);
     benchmark VM CPU 254 ms/frame (3.9 FPS) @640, 102 ms (9.8 FPS) @320.
   - NOT verified: real fire/smoke detection (needs fine-tuned weights —
-    train-own step planned); laptop inference speed/webcam detect-check
-    (user to run after pull + weights download).
+    train-own step planned). Laptop verified 2026-12-20: person detected
+    0.90-0.94 conf, inference 129 ms/frame (7.7 FPS) @640, PASSED.
+- **Phase 4: Temporal Filtering & Decision Logic** (built/verified, NOT
+  yet committed/pushed — awaiting user approval):
+  - `logic/state_machine.py`: `StateMachine` + module `update_state()`;
+    parallel fire/smoke streaks -> one overall NORMAL/WARNING/ALARM;
+    >0.55 strictly, >=10 consecutive, reset-on-break, 30-clear-frame
+    cool-down, frame-gap streak reset; env-configurable, locked defaults.
+  - `contracts.StateEvent` extended: `previous_state`, `streak`.
+  - `main.py --logic-check`: 6 simulated scenarios, prints transitions.
+  - Verified: pytest **33 passed** (15 new logic tests);
+    `--logic-check` PASSED. Real flicker footage awaits fire/smoke model.
 ## Current status
-Phases 1-3 built and verified. Phase 3 detection engine runs local
+Phases 1-4 built and verified. Phase 3 detection engine runs local
 YOLOv8-nano base weights (models/yolov8n.pt, gitignored, NOT committed);
 base COCO weights have no fire/smoke classes, so fire/smoke output is
 empty until a fine-tuned model is supplied via --weights /
-FIRE_MODEL_WEIGHTS. Logic/alerting/storage are still stubs. Read `KICKOFF_PROMPT.md` before any phase;
+FIRE_MODEL_WEIGHTS. Alerting/storage are still stubs. Read `KICKOFF_PROMPT.md` before any phase;
 start the next phase only when the user says start; ask before
 commit/push each phase.
 
@@ -49,17 +59,17 @@ commit/push each phase.
 - Webcam delivers ~1 FPS via DirectShow default format on the user's laptop; try MJPG FOURCC / explicit resolution in Phase 3.
 
 ## Files recently modified
-- Created: `tests/test_detection.py`, `models/README.md`
-  (`models/yolov8n.pt` downloaded locally, gitignored)
-- Modified: `detection/engine.py`, `main.py`, `PHASES.md`, `MEMORY.md`,
-  `HANDOFF.md`
+- Created: `tests/test_logic.py`
+- Modified: `logic/state_machine.py`, `contracts.py`, `main.py`,
+  `.env.example`, `PHASES.md`, `MEMORY.md`, `HANDOFF.md`,
+  `ARCHITECTURE.md`
 
 ## Next task
-**Phase 4: Temporal Filtering & Decision Logic** from `PHASES.md` (only
-when the user says start; read `KICKOFF_PROMPT.md` first):
-- Confidence threshold >0.55, >=10 consecutive frames, reset-on-break
-- NORMAL -> WARNING -> ALARM state machine in logic/state_machine.py
-- Decide ALARM -> NORMAL cool-down; false-positive flicker test
+**Phase 5: Alerting & Local Response** from `PHASES.md` (only when the
+user says start; read `KICKOFF_PROMPT.md` first):
+- Audio alarm on ALARM, GUI overlay, desktop notification
+- Decide notification channels for demo (open question in PLAN.md)
+- Alerting must run off the capture thread
 - Parallel decision needed: source of a real fire/smoke model
   (train own on a dataset vs pretrained weights) — engine already
   accepts any weights via --weights / FIRE_MODEL_WEIGHTS

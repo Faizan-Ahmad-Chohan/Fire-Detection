@@ -1,10 +1,10 @@
 """Entry point for the Fire & Smoke Detection System.
 
-Phase 2 (Input & Ingestion) and Phase 3 (Detection Engine) are built:
-`--ingest-check` captures frames and reports count/FPS/shape/drops;
-`--detect-check` additionally runs YOLO inference per frame and reports
-detections + inference FPS. The full pipeline (logic/alerting/storage)
-is wired together in Phase 7 (see PHASES.md).
+Phases 2-4 are built: `--ingest-check` captures frames and reports
+count/FPS/shape/drops; `--detect-check` additionally runs YOLO inference
+per frame; `--logic-check` runs simulated detection sequences through
+the Phase 4 state machine (no camera/model needed). Alerting/storage
+and full pipeline wiring come in later phases (see PHASES.md).
 """
 
 from __future__ import annotations
@@ -58,6 +58,13 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--roi",
         default=None,
         help="Optional region of interest as x,y,w,h in frame coordinates",
+    )
+    parser.add_argument(
+        "--logic-check",
+        action="store_true",
+        help="Phase 4 check: feed simulated detection sequences through "
+        "the NORMAL/WARNING/ALARM state machine and print transitions "
+        "(no camera or model needed), then exit",
     )
     parser.add_argument(
         "--buffer-size",
@@ -178,19 +185,83 @@ def run_detect_check(args: argparse.Namespace) -> int:
     return 0
 
 
+
+def run_logic_check(args: argparse.Namespace) -> int:
+    """Phase 4 demo: simulated sequences -> state machine transitions.
+
+    Uses simulated detections because stock base weights have no
+    fire/smoke classes yet; the same StateMachine consumes real
+    DetectionResults once a fine-tuned model is supplied.
+    """
+    from contracts import Detection, DetectionResult
+    from logic.state_machine import StateMachine
+
+    fire = (("fire", 0.9),)
+    smoke = (("smoke", 0.9),)
+    clear = ()
+    scenarios = [
+        ("Single-frame false positive", [fire] + [clear] * 5, "NORMAL"),
+        ("Flicker: 9 on, 1 off, 9 on", [fire] * 9 + [clear] + [fire] * 9, "WARNING"),
+        ("Sustained fire (10 frames)", [fire] * 10, "ALARM"),
+        ("Sustained smoke (10 frames)", [smoke] * 10, "ALARM"),
+        ("At threshold 0.55 (must not qualify)", [(("fire", 0.55),)] * 12, "NORMAL"),
+        (
+            "Alarm then 30 clear frames (cool-down)",
+            [fire] * 10 + [clear] * 30,
+            "NORMAL",
+        ),
+    ]
+    print("Logic check: simulated detections -> state machine")
+    print("Rules: confidence > 0.55, >=10 consecutive frames, "
+          "30-clear-frame cool-down")
+    all_ok = True
+    for name, frames, expected in scenarios:
+        machine = StateMachine()
+        transitions = []
+        for i, dets in enumerate(frames):
+            result = DetectionResult(
+                frame_id=i,
+                timestamp=i * 0.1,
+                detections=[
+                    Detection(signal_type=s, confidence=c, bbox=(0, 0, 10, 10))
+                    for s, c in dets
+                ],
+            )
+            event = machine.update_state(result)
+            if event is not None:
+                transitions.append(
+                    f"frame {i}: {event.previous_state} -> {event.new_state} "
+                    f"({event.signal_type} conf={event.confidence:.2f} "
+                    f"streak={event.streak})"
+                )
+        ok = machine.state == expected
+        all_ok = all_ok and ok
+        print(f"\n[{name}] expected final={expected} got={machine.state} "
+              f"{'OK' if ok else 'MISMATCH'}")
+        for line in transitions:
+            print(f"  {line}")
+        if not transitions:
+            print("  (no transitions)")
+    print("\nLogic check " + ("PASSED" if all_ok else "FAILED"))
+    return 0 if all_ok else 1
+
+
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
+    if args.logic_check:
+        return run_logic_check(args)
     if args.detect_check:
         return run_detect_check(args)
     if args.ingest_check:
         return run_ingest_check(args)
     print(f"Source selected: {args.source}")
     print(
-        "Ingestion (Phase 2) and detection (Phase 3) are built; logic/"
-        "alerting/storage come in later phases. Try the checks:"
+        "Ingestion (Phase 2), detection (Phase 3) and logic (Phase 4) "
+        "are built; alerting/storage come in later phases. Try:"
     )
     print(f"  python main.py --source {args.source} --ingest-check")
     print(f"  python main.py --source {args.source} --detect-check")
+    print("  python main.py --logic-check")
     print("Verify your environment with: python check_env.py")
     return 0
 

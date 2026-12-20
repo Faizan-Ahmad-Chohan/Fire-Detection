@@ -23,11 +23,11 @@ Work through these in order. Each phase should be working and checked off before
 - [x] Benchmark CPU inference speed against the target FPS from Phase 2 — VM CPU: 254 ms/frame (3.9 FPS) at imgsz 640, 102 ms/frame (9.8 FPS) at imgsz 320; laptop webcam capture is ~1 FPS (capture-side, see MEMORY.md), so inference is not the current bottleneck there
 
 ## Phase 4: Temporal Filtering & Decision Logic
-- [ ] Implement the confidence threshold check (> 0.55)
-- [ ] Implement the consecutive-frame counter (≥10 frames) with reset-on-break
-- [ ] Implement the `NORMAL → WARNING → ALARM` state machine in one dedicated module
-- [ ] Decide and implement the `ALARM → NORMAL` cool-down rule (open question from `PLAN.md`)
-- [ ] Test against a video with intentional flicker/false-positive-prone footage to confirm it doesn't false-trigger
+- [x] Implement the confidence threshold check (> 0.55) — strictly greater; exactly 0.55 does not qualify (unit-tested)
+- [x] Implement the consecutive-frame counter (≥10 frames) with reset-on-break — per-signal (fire/smoke) streaks; frame-id/timestamp gaps also reset partial streaks
+- [x] Implement the `NORMAL → WARNING → ALARM` state machine in one dedicated module — `logic/state_machine.py`; parallel per-signal states feeding one overall state; StateEvent only on overall transition
+- [x] Decide and implement the `ALARM → NORMAL` cool-down rule (open question from `PLAN.md`) — 30 consecutive clear frames (configurable `FIRE_COOLDOWN_FRAMES`); qualifying frame during cool-down resets the clear counter
+- [x] Test against a video with intentional flicker/false-positive-prone footage to confirm it doesn't false-trigger — simulated flicker/false-positive sequences (single frame, 9-on/1-off/9-on, at-threshold, borderline cool-down) in `tests/test_logic.py` + `main.py --logic-check`; real footage test awaits a fire/smoke model (Phase 8)
 
 ## Phase 5: Alerting & Local Response
 - [ ] Audio alarm on entering `ALARM` (`winsound`/`pygame`)

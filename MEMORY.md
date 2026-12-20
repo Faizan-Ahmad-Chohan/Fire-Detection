@@ -29,8 +29,8 @@ Add to this as you go. Newest entries at the bottom of each section is fine, or 
 
 Track here once an "Open question" from `PLAN.md` gets settled, so the reasoning isn't lost:
 
-- **`ALARM → NORMAL` cool-down:** *(not yet decided)*
-- **Shared vs. parallel state machines for fire/smoke:** *(not yet decided)*
+- **`ALARM → NORMAL` cool-down:** decided Phase 4 (2026-12-20): 30 consecutive clear frames, then straight to NORMAL (no WARNING step). Qualifying frame during cool-down resets clear counter. Configurable via `FIRE_COOLDOWN_FRAMES`.
+- **Shared vs. parallel state machines for fire/smoke:** decided Phase 4 (2026-12-20): parallel per-signal streaks/states feeding one overall state (most severe wins); StateEvent only on overall transition, attributed to the triggering signal.
 - **Which notification channels ship for the demo:** *(not yet decided)*
 
 ## Phase 1 decisions (2026-12-20)
@@ -101,3 +101,34 @@ Track here once an "Open question" from `PLAN.md` gets settled, so the reasoning
 - **Verified Phase 3 run**: pytest 18 passed; synthetic-video
   `--detect-check` 30 frames PASSED (19 raw COCO detections, fire=0
   smoke=0 as expected with base weights).
+
+## Phase 4 decisions (2026-12-20)
+
+- **Parallel per-signal state machines, one overall state**: fire and
+  smoke each track streak/state independently; overall =
+  max(NORMAL<WARNING<ALARM). E.g. fire ALARM cooling down while smoke
+  accumulates gives overall ALARM -> WARNING, not NORMAL (unit-tested).
+- **Cool-down = 30 consecutive clear frames** ALARM -> NORMAL directly.
+  At the laptop's observed ~6-8 FPS pipeline rate that is roughly
+  4-5 seconds of clear footage; at 1 FPS capture it is 30 s — revisit
+  if capture FPS stays low. Borderline alternating clear/qualifying
+  frames never flap the alarm (tested).
+- **WARNING exits immediately** on the first non-qualifying frame
+  (reset-on-break per PLAN.md); only ALARM has a cool-down.
+- **Frame gaps break streaks**: frame_id jump or timestamp gap >5 s
+  (`FIRE_MAX_FRAME_GAP_SECONDS`) resets partial WARNING streaks before
+  evaluating the new frame. ALARM unaffected; cool-down counts
+  processed clear frames.
+- **Thresholds configurable, defaults locked**: `FIRE_CONFIDENCE_THRESHOLD`
+  (0.55), `FIRE_CONSECUTIVE_FRAMES` (10), `FIRE_COOLDOWN_FRAMES` (30)
+  via env/constructor; defaults unchanged from PLAN.md. Confidence must
+  be strictly > threshold (0.55 exactly does not qualify).
+- **StateEvent extended** with `previous_state` and `streak` (defaults
+  keep old construction working); downgrade events carry confidence 0.0
+  since no detection triggered them. ARCHITECTURE.md updated.
+- **Verified Phase 4 run** (2026-12-20): pytest 33 passed (15 new logic
+  tests: single-frame false positive, 9-frame WARNING-only, 10-frame
+  ALARM, flicker reset, 0.55/0.56 boundary, cool-down + no-flap,
+  fire/smoke independence, gap resets); `main.py --logic-check`
+  PASSED all 6 simulated scenarios. Real flicker footage NOT tested —
+  needs fire/smoke model (Phase 8).

@@ -40,8 +40,10 @@ class StateEvent:
     timestamp: float
     signal_type: str                 # "fire" or "smoke"
     new_state: str                    # "NORMAL" | "WARNING" | "ALARM"
-    confidence: float                  # confidence of the triggering detection
+    confidence: float                  # confidence of the triggering detection (0.0 on downgrade)
     frame: np.ndarray | None           # attached only on WARNING/ALARM, for evidence saving
+    previous_state: str                # overall state before the transition (added Phase 4)
+    streak: int                        # consecutive qualifying frames of triggering signal (Phase 4)
 ```
 
 A `StateEvent` is only emitted when the state actually *changes* — Stage 3 should not emit one per frame.

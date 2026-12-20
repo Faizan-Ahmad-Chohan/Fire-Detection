@@ -48,3 +48,5 @@ class StateEvent:
     new_state: str  # "NORMAL" | "WARNING" | "ALARM"
     confidence: float  # confidence of the triggering detection
     frame: Optional["np.ndarray"] = None  # attached on WARNING/ALARM for evidence
+    previous_state: str = "NORMAL"  # overall state before this transition (Phase 4)
+    streak: int = 0  # consecutive qualifying frames of the triggering signal
