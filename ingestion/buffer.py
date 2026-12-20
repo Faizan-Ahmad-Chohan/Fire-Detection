@@ -26,6 +26,7 @@ class FrameRingBuffer:
         self._cond = threading.Condition()
         self._closed = False
         self.dropped = 0
+        self.skipped = 0  # frames drained by get_latest() (Phase 7)
         self.put_count = 0
         self.get_count = 0
 
@@ -48,8 +49,48 @@ class FrameRingBuffer:
                 self._cond.wait(timeout=timeout)
             if self._items:
                 self.get_count += 1
-                return self._items.popleft()
+                frame = self._items.popleft()
+                self._cond.notify_all()
+                return frame
             return None
+
+    def put_blocking(self, frame: Frame) -> bool:
+        """Add a frame, waiting for space instead of dropping (Phase 7).
+
+        Used for video-file sources, where capture is not real-time and
+        dropping frames would lose evidence. Returns False if the buffer
+        was closed while waiting (shutdown).
+        """
+        with self._cond:
+            while len(self._items) >= self.maxsize and not self._closed:
+                self._cond.wait(timeout=0.5)
+            if self._closed:
+                return False
+            self._items.append(frame)
+            self.put_count += 1
+            self._cond.notify_all()
+            return True
+
+    def get_latest(self, timeout: Optional[float] = None):
+        """Return (newest frame, skipped_count), draining older frames.
+
+        Phase 7 live mode: if inference is slower than capture, process
+        the freshest frame instead of working through a stale backlog.
+        Drained frames are counted in `skipped` (and returned) so the
+        loss is accounted, never silent. (None, 0) on timeout/closed.
+        """
+        with self._cond:
+            if not self._items and not self._closed:
+                self._cond.wait(timeout=timeout)
+            if not self._items:
+                return None, 0
+            skipped = len(self._items) - 1
+            frame = self._items[-1]
+            self._items.clear()
+            self.skipped += skipped
+            self.get_count += 1
+            self._cond.notify_all()  # space for a blocking producer
+            return frame, skipped
 
     def close(self) -> None:
         """Mark closed; consumers drain remaining frames then get None."""
@@ -74,5 +115,6 @@ class FrameRingBuffer:
                 "put": self.put_count,
                 "get": self.get_count,
                 "dropped": self.dropped,
+                "skipped": self.skipped,
                 "closed": self._closed,
             }

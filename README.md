@@ -91,20 +91,43 @@ source venv/bin/activate      # Windows: venv\Scripts\activate
 # 2. Install dependencies
 pip install -r requirements.txt
 
-# 3. Run against the default webcam
+# 3. Download the YOLOv8-nano base weights (~6 MB, gitignored)
+mkdir models
+curl -L -o models/yolov8n.pt https://github.com/ultralytics/assets/releases/download/v8.3.0/yolov8n.pt
+# Windows CMD: curl -L -o models\yolov8n.pt <same URL>
+
+# 4. Run the full pipeline against the default webcam (UI window opens:
+#    live feed + detection boxes, state banner, FPS, recent events;
+#    Stop button or close the window to quit)
 python main.py --source webcam
 
 # or run against a test video file
 python main.py --source path/to/video.mp4
+
+# console mode (no window), bounded run, raw detections shown
+python main.py --source webcam --no-gui --max-frames 300 --debug
+
+# use a fine-tuned fire/smoke model when available
+python main.py --source webcam --weights models/fire-smoke.pt
 ```
 
-> Fill in the exact commands and flags once `main.py` and `requirements.txt` exist — this is a placeholder to be updated as the code comes together.
+> **Model note:** the stock YOLOv8-nano base weights are trained on COCO
+> (everyday objects) and have **no fire/smoke classes** — with them the
+> pipeline runs end-to-end and shows raw detections (person, chair, ...),
+> but the fire/smoke state stays NORMAL. Real fire/smoke detection needs
+> a fine-tuned model supplied via `--weights` / `FIRE_MODEL_WEIGHTS`.
+>
+> Events are logged to `data/events.db` (SQLite) with evidence JPEGs in
+> `evidence/` on WARNING/ALARM transitions. Per-phase checks:
+> `--ingest-check`, `--detect-check`, `--logic-check`, `--alert-check`,
+> `--storage-check`. Run tests with `pytest`.
 
 ## Project structure
 
 ```
 .
-├── main.py                # entry point: wires ingestion → detection → logic → alerting
+├── main.py                # entry point: full pipeline (default) + per-phase checks
+├── pipeline.py            # Phase 7 integration: capture → detection → logic → alert → storage
 ├── ingestion/              # video capture, frame buffering/downscaling
 ├── detection/              # YOLO model loading + inference, pre-processing/ROI
 ├── logic/                  # temporal smoothing, threshold check, state machine
@@ -118,4 +141,4 @@ python main.py --source path/to/video.mp4
 
 ## Status
 
-Semester project, in progress. Running fully on a local laptop — no external server or cloud dependency required for the core detection loop.
+Phases 1–7 built and verified (foundation, ingestion, detection engine, decision logic, alerting, SQLite evidence logging, full pipeline + UI). Running fully on a local laptop — no external server or cloud dependency required for the core detection loop. Remaining: Phase 8 testing/demo prep and a fine-tuned fire/smoke model (base COCO weights have no fire/smoke classes).

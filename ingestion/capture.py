@@ -164,6 +164,14 @@ class ThreadedCapture:
     ) -> None:
         self.source = source
         self.max_frames = max_frames
+        # File sources are not real-time: apply backpressure instead of
+        # dropping frames when downstream inference is slower (Phase 7).
+        # Live sources keep drop-oldest so capture never stalls.
+        try:
+            _, self.kind = parse_source(source)
+        except CaptureError:
+            self.kind = "file"  # producer will surface the real error
+        self.block_when_full = self.kind == "file"
         self.buffer = FrameRingBuffer(maxsize=buffer_size)
         self.error: Optional[BaseException] = None
         self.produced = 0
@@ -184,7 +192,11 @@ class ThreadedCapture:
             for frame in capture_frames(self.source, max_frames=self.max_frames):
                 if self._stop.is_set():
                     break
-                self.buffer.put(frame)
+                if self.block_when_full:
+                    if not self.buffer.put_blocking(frame):
+                        break  # buffer closed during shutdown
+                else:
+                    self.buffer.put(frame)
                 self.produced += 1
         except BaseException as exc:  # surfaced to the consumer in frames()
             self.error = exc
@@ -213,6 +225,29 @@ class ThreadedCapture:
             )
         if self.error is not None:
             raise CaptureError(str(self.error)) from self.error
+
+    def next_frame(self, timeout: float = 5.0, latest: bool = False):
+        """Return (frame, skipped) or (None, 0) at EOF; raise CaptureError
+        on producer failure / no frame within timeout while running.
+
+        latest=True drains to the freshest frame (live sources, Phase 7
+        frame skipping); latest=False is strict FIFO (files).
+        """
+        if self._thread is None:
+            self.start()
+        if latest:
+            frame, skipped = self.buffer.get_latest(timeout=timeout)
+        else:
+            frame, skipped = self.buffer.get(timeout=timeout), 0
+        if frame is not None:
+            return frame, skipped
+        if self.error is not None:
+            raise CaptureError(str(self.error)) from self.error
+        if self.buffer.closed and len(self.buffer) == 0:
+            return None, 0
+        raise CaptureError(
+            f"No frame from source {self.source!r} within {timeout}s."
+        )
 
     def stop(self) -> None:
         self._stop.set()

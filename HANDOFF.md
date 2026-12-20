@@ -58,8 +58,8 @@ This file tells the next session (or the next AI chat) exactly where things stan
     (terminal bell — not audible); `--gui` reported no display cleanly.
   - Remote channels (Telegram/WhatsApp/email) deliberately not
     implemented (credentials + opt-in needed; env scaffolded).
-- **Phase 6: Persistence & Logging** (built/verified, NOT yet
-  committed/pushed — awaiting user approval):
+- **Phase 6: Persistence & Logging** (complete, pushed b422b7a;
+  laptop `--storage-check` PASSED):
   - `storage/events.py`: `EventStore` (append-only SQLite, PLAN schema
     + previous_state/streak, default `data/events.db` via
     `FIRE_DB_PATH`), evidence JPEGs on WARNING/ALARM (unique names,
@@ -71,8 +71,28 @@ This file tells the next session (or the next AI chat) exactly where things stan
   - Verified: pytest **55 passed** (8 new storage tests);
     `--storage-check` PASSED. Retention/cleanup deliberately not
     implemented (append-only rule).
+- **Phase 7: Integration & End-to-End Run** (built/verified, NOT yet
+  committed/pushed — awaiting user approval):
+  - `pipeline.py`: FireDetectionPipeline wires ThreadedCapture ->
+    DetectionEngine -> StateMachine -> AlertManager ->
+    AsyncEventLogger; live sources process latest frame (skipped
+    counted), file sources process every frame with capture
+    backpressure; processed frames renumbered for logic (frame-skip
+    gap-reset bug fix); clean shutdown Ctrl+C/EOF/max-frames/stop.
+  - Default `python main.py --source webcam` = full pipeline + Tkinter
+    UI (annotated live feed, state banner, FPS/frames/skipped, recent
+    events, Stop/close-to-quit); `--no-gui` console mode; GUI failure
+    falls back to console; honest base-COCO-weights banner.
+  - `ingestion/buffer.py`: `get_latest()` + `put_blocking()`;
+    `ThreadedCapture.next_frame(latest=...)`, file backpressure.
+  - Verified: pytest **61 passed** (6 new pipeline tests incl.
+    fake-fire end-to-end WARNING/ALARM/NORMAL + logged evidence);
+    bounded console run synthetic video 30 frames, 8.1 FPS, NORMAL;
+    GUI headless fallback observed. NOT verified: Tkinter window
+    visually / real webcam end-to-end / real fire-smoke (laptop +
+    Phase 8 + fine-tuned weights).
 ## Current status
-Phases 1-6 built and verified. Phase 3 detection engine runs local
+Phases 1-7 built and verified. Phase 3 detection engine runs local
 YOLOv8-nano base weights (models/yolov8n.pt, gitignored, NOT committed);
 base COCO weights have no fire/smoke classes, so fire/smoke output is
 empty until a fine-tuned model is supplied via --weights /
@@ -87,22 +107,19 @@ commit/push each phase.
 - Webcam delivers ~1 FPS via DirectShow default format on the user's laptop; try MJPG FOURCC / explicit resolution in Phase 3.
 
 ## Files recently modified
-- Created: `tests/test_storage.py`
-- Modified: `storage/events.py`, `storage/__init__.py`, `main.py`,
-  `.env.example`, `.gitignore`, `PHASES.md`, `MEMORY.md`, `HANDOFF.md`,
-  `ARCHITECTURE.md`
+- Created: `pipeline.py`, `tests/test_pipeline.py`
+- Modified: `main.py`, `ingestion/buffer.py`, `ingestion/capture.py`,
+  `alerting/overlay.py`, `tests/test_smoke.py`, `README.md`,
+  `PHASES.md`, `MEMORY.md`, `HANDOFF.md`, `ARCHITECTURE.md`
 
 ## Next task
-**Phase 7: Integration & End-to-End Run** from `PHASES.md` (only when
-the user says start; read `KICKOFF_PROMPT.md` first):
-- Wire ingestion -> detection -> logic -> alerting + storage in main.py
-  (AsyncEventLogger off capture thread; overlay live feed)
-- Full end-to-end pass: webcam -> detection -> filtering -> alert ->
-  logged evidence (with base weights fire/smoke stays empty until a
-  fine-tuned model exists — be honest about that in the run)
-- Parallel decision needed: source of a real fire/smoke model
-  (train own on a dataset vs pretrained weights) — engine already
-  accepts any weights via --weights / FIRE_MODEL_WEIGHTS
+**Phase 8: Testing & Demo Prep** from `PHASES.md` (only when the user
+says start; read `KICKOFF_PROMPT.md` first), plus the parallel
+fire/smoke model decision (train own on a dataset vs pretrained
+weights — engine/pipeline already accept any weights via --weights /
+FIRE_MODEL_WEIGHTS). Laptop Phase 7 verification pending push + pull:
+`python main.py --source webcam` (UI window) and
+`python main.py --source webcam --no-gui --max-frames 90`.
 
 ## Important instructions for the next session
 - Read `KICKOFF_PROMPT.md` first, then `AGENTS.md` and this file.

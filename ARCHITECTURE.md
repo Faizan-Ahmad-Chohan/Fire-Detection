@@ -93,6 +93,20 @@ def log_event(event: StateEvent, frame=None, actions=None) -> int | None:
     (interface finalized Phase 6)."""
 ```
 
+### `pipeline.py` (Phase 7 integration)
+```python
+class FireDetectionPipeline:
+    def run(self) -> PipelineStats: ...
+    def stop(self) -> None: ...  # GUI Stop/close, clean shutdown
+```
+Wires ThreadedCapture -> DetectionEngine -> StateMachine ->
+AlertManager -> AsyncEventLogger. Live sources process the latest
+frame (skipped counted); file sources process every frame with capture
+backpressure. Processed frames are renumbered sequentially for the
+logic stage so frame skipping cannot reset streaks via frame_id gaps.
+UI hooks: `on_frame(annotated, stats, state, raw)`,
+`on_event(event, actions)`; hook failures never crash the pipeline.
+
 ## Threading / concurrency notes
 
 - `capture_frames` should run on its own thread (or process) so a slow detection or alerting step never stalls the camera read — this is the mechanism behind the "never block the frame-ingestion loop" rule in `AGENTS.md`.

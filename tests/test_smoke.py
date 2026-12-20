@@ -9,6 +9,7 @@ import detection.engine
 import logic.state_machine
 import alerting.alerts
 import storage.events
+import pipeline
 import main
 
 
@@ -33,4 +34,11 @@ def test_thresholds_unchanged_from_plan():
 def test_main_parses_source():
     args = main.parse_args(["--source", "video.mp4"])
     assert args.source == "video.mp4"
-    assert main.main(["--source", "webcam"]) == 0
+    # Phase 7: default run is the full pipeline (GUI unless --no-gui);
+    # --max-frames defaults to unlimited for the pipeline.
+    assert args.no_gui is False
+    assert args.max_frames is None
+    args = main.parse_args(["--source", "webcam", "--no-gui",
+                            "--max-frames", "30"])
+    assert args.no_gui is True
+    assert args.max_frames == 30

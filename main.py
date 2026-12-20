@@ -1,13 +1,14 @@
 """Entry point for the Fire & Smoke Detection System.
 
-Phases 2-5 are built: `--ingest-check` captures frames and reports
-count/FPS/shape/drops; `--detect-check` additionally runs YOLO inference
-per frame; `--logic-check` runs simulated detection sequences through
-the Phase 4 state machine; `--alert-check` drives simulated
-WARNING -> ALARM -> NORMAL transitions through Phase 5 alerting
-(console/sound/notification/banner); `--storage-check` logs simulated
-transitions to a demo SQLite DB with evidence JPEGs and reads them
-back. Full pipeline wiring comes in Phase 7 (see PHASES.md).
+Default (Phase 7): run the full pipeline — ingestion -> detection ->
+logic -> alerting -> storage — with a Tkinter UI window (live feed,
+state banner, FPS, recent events; Stop button / close to quit).
+`--no-gui` runs the same pipeline in console mode. Bounded runs:
+`--max-frames N`. Ctrl+C stops cleanly.
+
+Per-phase checks remain available: `--ingest-check` (Phase 2),
+`--detect-check` (Phase 3), `--logic-check` (Phase 4),
+`--alert-check` (Phase 5), `--storage-check` (Phase 6).
 """
 
 from __future__ import annotations
@@ -36,8 +37,35 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--max-frames",
         type=int,
-        default=300,
-        help="Stop the ingest check after this many frames (default: 300)",
+        default=None,
+        help="Stop after this many processed frames (pipeline default: "
+        "unlimited; ingest/detect checks default to 300)",
+    )
+    parser.add_argument(
+        "--no-gui",
+        action="store_true",
+        help="Run the full pipeline in console mode (no Tkinter window)",
+    )
+    parser.add_argument(
+        "--db",
+        default=None,
+        help="SQLite events DB path (default: data/events.db or FIRE_DB_PATH)",
+    )
+    parser.add_argument(
+        "--evidence-dir",
+        default=None,
+        help="Evidence JPEG directory (default: evidence/ or FIRE_EVIDENCE_DIR)",
+    )
+    parser.add_argument(
+        "--debug",
+        action="store_true",
+        help="Print raw model detections per frame (incl. non-fire/smoke)",
+    )
+    parser.add_argument(
+        "--stats-interval",
+        type=float,
+        default=5.0,
+        help="Console mode: seconds between stats lines (default: 5)",
     )
     parser.add_argument(
         "--detect-check",
@@ -86,8 +114,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--gui",
         action="store_true",
-        help="With --alert-check: also open the Tkinter ALERT banner "
-        "window (needs a display)",
+        help="Open the Tkinter UI window (default for the full pipeline; "
+        "with --alert-check: also open the ALERT banner)",
     )
     parser.add_argument(
         "--buffer-size",
@@ -101,6 +129,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 def run_ingest_check(args: argparse.Namespace) -> int:
     from ingestion.capture import CaptureError, ThreadedCapture
 
+    if args.max_frames is None:
+        args.max_frames = 300
     print(f"Ingest check: source={args.source!r} max_frames={args.max_frames}")
     count = 0
     shape = None
@@ -147,6 +177,8 @@ def run_detect_check(args: argparse.Namespace) -> int:
     from detection.engine import DetectionEngine, DetectionError
     from ingestion.capture import CaptureError, ThreadedCapture
 
+    if args.max_frames is None:
+        args.max_frames = 300
     try:
         engine = DetectionEngine(
             weights_path=args.weights, imgsz=args.imgsz, roi=parse_roi(args.roi)
@@ -408,6 +440,121 @@ def run_storage_check(args: argparse.Namespace) -> int:
     return 0 if ok else 1
 
 
+def run_pipeline(args: argparse.Namespace) -> int:
+    """Phase 7: full pipeline with UI (default) or console (--no-gui)."""
+    from alerting.alerts import AlertConfig, AlertManager, format_alert
+    from detection.engine import DetectionEngine, DetectionError
+    from ingestion.capture import CaptureError
+    from logic.state_machine import StateMachine
+    from pipeline import FireDetectionPipeline
+    from storage.events import AsyncEventLogger, EventStore
+
+    if args.max_frames is not None and args.max_frames <= 0:
+        print("--max-frames must be positive")
+        return 2
+    try:
+        engine = DetectionEngine(
+            weights_path=args.weights, imgsz=args.imgsz, roi=parse_roi(args.roi))
+        classes = engine.model_classes()  # loads model; clear error if missing
+    except (DetectionError, ValueError) as exc:
+        print(f"Pipeline FAILED to start: {exc}")
+        return 1
+
+    print("Fire & Smoke Detection — full pipeline (Phase 7)")
+    print(f"Source: {args.source!r}  Weights: {engine.weights_path}  "
+          f"classes: {len(classes)}  imgsz={args.imgsz}")
+    if not engine.has_fire_smoke_classes():
+        print("NOTE: this model has no fire/smoke classes (stock COCO base "
+              "weights). The pipeline runs end-to-end and raw detections "
+              "(person, chair, ...) are drawn/shown, but fire/smoke state "
+              "will stay NORMAL until a fine-tuned fire/smoke model is "
+              "supplied via --weights / FIRE_MODEL_WEIGHTS.")
+    store = EventStore(db_path=args.db, evidence_dir=args.evidence_dir)
+    print(f"Events DB: {store.db_path}  Evidence: {store.evidence_dir}/")
+    print("Rules: confidence > 0.55, >=10 consecutive processed frames "
+          "-> ALARM, 30 clear frames -> NORMAL")
+
+    overlay = None
+    pipeline_holder = {}
+
+    def _on_close():
+        pipeline = pipeline_holder.get("pipeline")
+        if pipeline is not None:
+            pipeline.stop()
+
+    if not args.no_gui:
+        from alerting.overlay import BannerOverlay
+
+        overlay = BannerOverlay(on_close=_on_close)
+        if overlay.start():
+            print("UI window opened — Stop button or close the window to quit.")
+            recent = store.recent_events(limit=10)
+            overlay.set_events([
+                f"#{r['id']} {r['timestamp']} {r['state']} "
+                f"{r['signal_type']} conf={r['confidence']:.2f}"
+                for r in reversed(recent)])
+            overlay.update("NORMAL", "Monitoring...")
+        else:
+            print("UI window could not open (no display/Tkinter) — "
+                  "falling back to console mode. Ctrl+C to stop.")
+            overlay = None
+    else:
+        print("Console mode (--no-gui). Ctrl+C to stop.")
+
+    config = AlertConfig.from_env()
+    manager = AlertManager(config=config, banner=overlay)
+    logger = AsyncEventLogger(store)
+
+    def on_frame(image, stats, state, raw):
+        if overlay is None:
+            return
+        overlay.set_frame(image)
+        overlay.set_stats(
+            f"State: {state}   FPS: {stats.fps:.1f}   "
+            f"Frames: {stats.processed}   Skipped: {stats.skipped}   "
+            f"Fire: {stats.fire_detections}  Smoke: {stats.smoke_detections}  "
+            f"Raw: {stats.raw_detections}")
+
+    def on_event(event, actions):
+        if overlay is not None:
+            overlay.add_event(
+                f"{event.previous_state} -> {event.new_state} "
+                f"({event.signal_type} conf={event.confidence:.2f} "
+                f"streak={event.streak})")
+
+    pipeline = FireDetectionPipeline(
+        source=args.source,
+        detector=engine,
+        state_machine=StateMachine.from_env(),
+        alert_manager=manager,
+        event_logger=logger,
+        max_frames=args.max_frames,
+        buffer_size=args.buffer_size,
+        on_frame=on_frame if overlay is not None else None,
+        on_event=on_event,
+        stats_interval=args.stats_interval,
+        debug_raw=args.debug,
+    )
+    pipeline_holder["pipeline"] = pipeline
+    try:
+        stats = pipeline.run()
+    except CaptureError as exc:
+        print(f"Pipeline FAILED: {exc}")
+        if overlay is not None:
+            overlay.close()
+        return 1
+    print(stats.summary())
+    if store.last_error:
+        print(f"Note: storage reported: {store.last_error}")
+    if overlay is not None:
+        overlay.close()
+    if stats.processed == 0:
+        print("Pipeline FAILED: no frames processed")
+        return 1
+    print("Pipeline run complete.")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     if args.storage_check:
@@ -420,19 +567,7 @@ def main(argv: list[str] | None = None) -> int:
         return run_detect_check(args)
     if args.ingest_check:
         return run_ingest_check(args)
-    print(f"Source selected: {args.source}")
-    print(
-        "Ingestion (Phase 2), detection (Phase 3), logic (Phase 4) "
-        "alerting (Phase 5) and storage (Phase 6) are built; full "
-        "wiring comes in Phase 7. Try:"
-    )
-    print(f"  python main.py --source {args.source} --ingest-check")
-    print(f"  python main.py --source {args.source} --detect-check")
-    print("  python main.py --logic-check")
-    print("  python main.py --alert-check")
-    print("  python main.py --storage-check")
-    print("Verify your environment with: python check_env.py")
-    return 0
+    return run_pipeline(args)
 
 
 if __name__ == "__main__":

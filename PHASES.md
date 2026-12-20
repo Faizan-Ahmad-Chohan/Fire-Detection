@@ -43,9 +43,9 @@ Work through these in order. Each phase should be working and checked off before
 - [x] Spot-check logged data against what actually happened during a test run — `main.py --storage-check` (demo DB in temp dir): WARNING/ALARM/NORMAL rows queried back matching the simulated sequence, evidence files exist; real-run spot-check is Phase 7/8
 
 ## Phase 7: Integration & End-to-End Run
-- [ ] Wire all stages together in `main.py`
-- [ ] Run a full end-to-end pass: webcam → detection → filtering → alert → logged evidence
-- [ ] Fix any stage-boundary bugs that only show up when everything runs together
+- [x] Wire all stages together in `main.py` — `pipeline.py` FireDetectionPipeline: ThreadedCapture → DetectionEngine → StateMachine → AlertManager → AsyncEventLogger; default `python main.py --source webcam` runs full pipeline with Tkinter UI (live feed + boxes, state banner, FPS/frames, recent events, Stop/close-to-quit), `--no-gui` console mode, `--max-frames` bounded runs, Ctrl+C/EOF clean shutdown, headless GUI fallback to console
+- [x] Run a full end-to-end pass: webcam → detection → filtering → alert → logged evidence — verified with synthetic video + fake fire detector in tests (WARNING → ALARM → NORMAL, alarm actions logged, evidence JPEGs saved/read back) and bounded real-model console run (30 frames, NORMAL, honest base-weights banner); real webcam + GUI window + real fire/smoke await laptop run and fine-tuned weights (Phase 8)
+- [x] Fix any stage-boundary bugs that only show up when everything runs together — (1) frame skipping on live sources created frame_id gaps that reset Phase 4 streaks, making ALARM unreachable: pipeline renumbers processed frames for logic; (2) fast file capture dropped frames in the ring buffer when inference was slower: file sources now apply backpressure (blocking put), live sources keep drop-oldest + latest-frame skipping with skipped accounting
 
 ## Phase 8: Testing & Demo Prep
 - [ ] Test with a real or simulated fire/smoke source (candle, controlled smoke, or pre-recorded footage) at a safe distance

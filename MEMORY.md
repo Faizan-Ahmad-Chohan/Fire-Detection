@@ -189,3 +189,36 @@ Track here once an "Open question" from `PLAN.md` gets settled, so the reasoning
   validity, no-overwrite, bad-path failure, 5-thread writes, async
   logger); `--storage-check` PASSED (3 rows WARNING/ALARM/NORMAL,
   evidence JPEGs present for WARNING/ALARM only).
+
+## Phase 7 decisions (2026-12-20)
+
+- **Live vs file frame policy**: webcam/IP = process latest frame,
+  count skipped (never a stale backlog); video file = process every
+  frame in order, capture applies backpressure (`put_blocking`) instead
+  of drop-oldest, so slow inference cannot lose file evidence.
+- **Processed-frame renumbering (stage-boundary bug)**: Phase 4 resets
+  partial streaks on frame_id gaps; live frame skipping would have made
+  ALARM unreachable. Pipeline renumbers processed frames sequentially
+  for the logic stage (10 consecutive *processed* frames); the >5s
+  timestamp-gap reset still applies. Locked 0.55/10 defaults unchanged.
+- **UI**: Tkinter window (extended `alerting/overlay.py`) is the default
+  pipeline mode — annotated live feed, NORMAL/WARNING/ALARM banner,
+  FPS/frame/skipped stats, recent events from SQLite, Stop button and
+  window-close both stop the pipeline cleanly. `--no-gui` = console
+  mode with periodic stats; GUI failure (no display) falls back to
+  console instead of crashing.
+- **Shutdown**: Ctrl+C, file EOF, `--max-frames`, Stop/close all stop
+  capture, silence the alarm, and flush AsyncEventLogger writes.
+- **Honest base-weights banner**: with stock COCO weights the pipeline
+  prints that fire/smoke will stay NORMAL and raw detections are shown
+  for verification; no fire detection is claimed until fine-tuned
+  weights are supplied.
+- **Verified Phase 7 run** (2026-12-20, VM): pytest 61 passed (6 new
+  pipeline tests: fake-fire end-to-end WARNING/ALARM/NORMAL with logged
+  rows + evidence JPEGs, no-fire stays NORMAL, frame-skip accounting +
+  ALARM reachable despite frame_id jumps, max-frames/stop shutdown,
+  buffer get_latest, real base-model bounded run); bounded console run
+  on synthetic video 30 frames PASSED (8.1 FPS pipeline, 123.5 ms/frame
+  inference at imgsz 320, NORMAL); GUI mode in VM correctly fell back
+  to console (no display). NOT verified: Tkinter window visually, real
+  webcam end-to-end, real fire/smoke — laptop + Phase 8.
