@@ -1,0 +1,95 @@
+# ARCHITECTURE.md
+
+`PLAN.md` describes what each stage does conceptually. This file is the concrete layer underneath it: the exact data shapes passed between stages and the function-level interfaces each module should implement — so two stages can be built independently and still fit together correctly.
+
+(This project has no front-end design system — no web/mobile UI or component library — so this file stands in for one, giving the pipeline a precise shared contract instead. If the GUI overlay later needs consistent styling rules, add those as a new section here or split into a separate `DESIGN-SYSTEM.md`.)
+
+## Data contracts between stages
+
+### `Frame` — Stage 1 → Stage 2
+
+```python
+@dataclass
+class Frame:
+    image: np.ndarray    # BGR, 640x480, after downscaling
+    timestamp: float     # unix epoch seconds
+    frame_id: int        # monotonically increasing counter
+```
+
+### `Detection` / `DetectionResult` — Stage 2 → Stage 3
+
+```python
+@dataclass
+class Detection:
+    signal_type: str               # "fire" or "smoke"
+    confidence: float
+    bbox: tuple[int, int, int, int]  # x, y, w, h in frame coordinates
+
+@dataclass
+class DetectionResult:
+    frame_id: int
+    timestamp: float
+    detections: list[Detection]    # may be empty
+```
+
+### `StateEvent` — Stage 3 → Stage 4
+
+```python
+@dataclass
+class StateEvent:
+    timestamp: float
+    signal_type: str                 # "fire" or "smoke"
+    new_state: str                    # "NORMAL" | "WARNING" | "ALARM"
+    confidence: float                  # confidence of the triggering detection
+    frame: np.ndarray | None           # attached only on WARNING/ALARM, for evidence saving
+```
+
+A `StateEvent` is only emitted when the state actually *changes* — Stage 3 should not emit one per frame.
+
+## Module interfaces
+
+### `ingestion/`
+```python
+def capture_frames(source: str) -> Iterator[Frame]:
+    """Yields downscaled, timestamped frames from a webcam, IP camera, or video file."""
+```
+
+### `detection/`
+```python
+def run_inference(frame: Frame) -> DetectionResult:
+    """Pre-processes the frame (resize/normalize, optional ROI), runs the YOLO model,
+    and returns fire/smoke detections for that frame."""
+```
+
+### `logic/`
+```python
+def update_state(result: DetectionResult) -> StateEvent | None:
+    """Applies the confidence threshold and consecutive-frame rule, updates the
+    NORMAL/WARNING/ALARM state machine. Returns a StateEvent only on an actual
+    state change, otherwise None."""
+```
+
+### `alerting/`
+```python
+def handle_state_event(event: StateEvent) -> None:
+    """Fires the audio alarm, GUI banner, and/or notifications appropriate to
+    event.new_state. Must not block the caller."""
+```
+
+### `storage/`
+```python
+def log_event(event: StateEvent, action_taken: str, evidence_path: str | None) -> None:
+    """Writes one row to the events table and records the path to the saved
+    evidence JPEG, if one was captured."""
+```
+
+## Threading / concurrency notes
+
+- `capture_frames` should run on its own thread (or process) so a slow detection or alerting step never stalls the camera read — this is the mechanism behind the "never block the frame-ingestion loop" rule in `AGENTS.md`.
+- Calls into `alerting/` and `storage/` triggered by a `StateEvent` should be dispatched off the main loop (a queue, a background thread, or `asyncio.create_task`) rather than run inline inside `update_state`'s caller.
+
+## How this fits with the other files
+
+- Change the *shape* of a contract above → note why in `MEMORY.md`.
+- Change *what a stage does* conceptually → that's a `PLAN.md` change, not just this file.
+- This file doesn't track build order — that's `PHASES.md`.
