@@ -120,8 +120,8 @@ needed. Windows CMD:
 ```bat
 cd /d "D:\Fire Detection\Fire Detection"
 git pull
-.venv\Scripts\python.exe models\get_fire_smoke_weights.py
-.venv\Scripts\python.exe main.py --modern-ui --weights models\fire_smoke.pt
+.venv\Scripts\python.exe models\get_fire_smoke_epoch13_weights.py
+.venv\Scripts\python.exe main.py --modern-ui --weights models\fire_smoke_epoch13.pt
 ```
 
 The browser opens at `http://127.0.0.1:8766/` — press **Start
@@ -187,3 +187,15 @@ needs fine-tuned weights via `--weights`.
 ## Status
 
 Phases 1–7 built and verified (foundation, ingestion, detection engine, decision logic, alerting, SQLite evidence logging, full pipeline + UI); Phase 8 harness, synthetic scenarios, trap checklist and demo script done. Running fully on a local laptop — no external server or cloud dependency required for the core detection loop. Remaining: a fine-tuned fire/smoke model (base COCO weights have no fire/smoke classes), then real-fire and extended nothing-happening validation per `TESTING.md`. Deviations from the original plan: remote notifications (Telegram/WhatsApp/email) are scaffolded in `.env.example` but deliberately not implemented (local-only rule, needs user credentials/opt-in); ALARM cool-down is 30 consecutive clear frames and fire/smoke run as parallel state machines (PLAN.md open questions, resolved in `MEMORY.md`).
+
+
+## Current best model (through epoch 15/30)
+
+Full-dataset training (9,156 images) is at epoch 15 of 30 and
+continuing. Best checkpoint so far is **epoch 13**: precision 0.819,
+recall 0.626, mAP50 0.718, mAP50-95 0.415 on the 872-image validation
+split. Rebuild it after pulling with
+`python models/get_fire_smoke_epoch13_weights.py`, then run
+`python main.py --modern-ui --weights models/fire_smoke_epoch13.pt`.
+Fallbacks: epoch 7 (mAP50 0.663) and v0 `fire_smoke.pt` — see
+`models/README.md`.

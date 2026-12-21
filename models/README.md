@@ -50,3 +50,21 @@ the 872-image validation split. Stored base64-encoded in
 Then run with:
 
     python main.py --modern-ui --weights models/fire_smoke_epoch7.pt
+
+## fire_smoke_epoch13.pt (best through epoch 15, recommended)
+
+Best checkpoint of full-dataset training so far (9,156 train images):
+epoch 13 of 30, precision 0.819, recall 0.626, mAP50 0.718,
+mAP50-95 0.415 on the 872-image validation split (epochs 14-15 scored
+0.718/0.713 mAP50, so epoch 13 remains best). Training continues
+toward 30 epochs. Stored base64-encoded in `weights_b64_epoch13/`;
+rebuild once after pulling:
+
+    python models/get_fire_smoke_epoch13_weights.py
+
+Then run with:
+
+    python main.py --modern-ui --weights models/fire_smoke_epoch13.pt
+
+Fallbacks if needed: `fire_smoke_epoch7.pt` (mAP50 0.663) and the v0
+`fire_smoke.pt` above.
