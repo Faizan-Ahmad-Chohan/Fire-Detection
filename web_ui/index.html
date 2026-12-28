@@ -14,9 +14,9 @@
       <div><div class="brand-name">FireWatch</div><div class="brand-sub">Detection Console</div></div>
     </div>
     <nav>
-      <a class="nav-item active" href="#"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H4z M9 20h6" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>Live Monitor</a>
-      <a class="nav-item" href="#events"><svg viewBox="0 0 24 24"><path d="M5 4h14v16H5z M9 9h6M9 13h6M9 17h4" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>Event Log</a>
-      <a class="nav-item" href="#evidence"><svg viewBox="0 0 24 24"><path d="M4 6h16v13H4z M4 10l5-4 4 3 3-2 4 3" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>Evidence</a>
+      <a class="nav-item active" href="#monitor" data-view="monitor"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H4z M9 20h6" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>Live Monitor</a>
+      <a class="nav-item" href="#events" data-view="events"><svg viewBox="0 0 24 24"><path d="M5 4h14v16H5z M9 9h6M9 13h6M9 17h4" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>Event Log</a>
+      <a class="nav-item" href="#evidence" data-view="evidence"><svg viewBox="0 0 24 24"><path d="M4 6h16v13H4z M4 10l5-4 4 3 3-2 4 3" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>Evidence</a>
     </nav>
     <div class="side-card">
       <div class="side-card-title">Detection Rules</div>
@@ -54,6 +54,7 @@
       <div class="banner-meta"><span id="weightsLabel">model: —</span><span id="sourceLabel">source: webcam</span></div>
     </section>
 
+    <div id="view-monitor" class="view active">
     <section class="grid">
       <div class="card feed-card">
         <div class="card-head"><h2>Live Feed</h2><span id="feedBadge" class="badge">STANDBY</span></div>
@@ -102,20 +103,42 @@
     </section>
 
     <section class="grid grid-bottom">
-      <div class="card" id="events">
+      <div class="card">
         <div class="card-head"><h2>Recent Events</h2><span class="badge badge-dim">SQLite log</span></div>
         <div class="table-wrap"><table>
           <thead><tr><th>#</th><th>Time</th><th>Transition</th><th>Signal</th><th>Conf.</th><th>Action</th></tr></thead>
           <tbody id="eventRows"><tr><td colspan="6" class="muted">No events logged yet</td></tr></tbody>
         </table></div>
       </div>
-      <div class="card" id="evidence">
+      <div class="card">
         <div class="card-head"><h2>Evidence Snapshots</h2></div>
         <div id="evidenceGrid" class="evidence-grid"><p class="muted">Snapshots appear here on WARNING / ALARM</p></div>
       </div>
     </section>
+    </div>
+
+    <div id="view-events" class="view">
+      <div class="card view-card">
+        <div class="card-head"><h2>Event Log</h2><span id="eventCount" class="badge badge-dim">SQLite log</span></div>
+        <div class="table-wrap"><table>
+          <thead><tr><th>#</th><th>Time</th><th>Transition</th><th>Signal</th><th>Conf.</th><th>Streak</th><th>Action</th><th>Evidence</th></tr></thead>
+          <tbody id="eventRowsFull"><tr><td colspan="8" class="muted">No events logged yet</td></tr></tbody>
+        </table></div>
+      </div>
+    </div>
+
+    <div id="view-evidence" class="view">
+      <div class="card view-card">
+        <div class="card-head"><h2>Evidence Snapshots</h2><span id="evidenceCount" class="badge badge-dim">live evidence</span></div>
+        <div id="evidenceGallery" class="evidence-gallery"><p class="muted">Snapshots appear here on WARNING / ALARM</p></div>
+      </div>
+    </div>
     <footer>FireWatch Console · local-only processing · no frame leaves this laptop</footer>
   </main>
+</div>
+<div id="lightbox" class="lightbox" hidden>
+  <button id="lightboxClose" class="lightbox-close" aria-label="Close">&times;</button>
+  <figure><img id="lightboxImg" alt="Evidence snapshot enlarged"><figcaption id="lightboxCap"></figcaption></figure>
 </div>
 <script src="/app.js?v=__ASSET_VERSION__"></script>
 </body>

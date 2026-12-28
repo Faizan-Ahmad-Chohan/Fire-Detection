@@ -96,25 +96,87 @@ async function pollStatus() {
   }
 }
 
+/* Sidebar tabs switch real views: monitor / events / evidence.
+   Hash routing so #evidence etc. deep-link and refresh keep the tab. */
+const VIEWS = ["monitor", "events", "evidence"];
+function showView(name) {
+  if (!VIEWS.includes(name)) name = "monitor";
+  for (const v of VIEWS)
+    $("view-" + v).classList.toggle("active", v === name);
+  document.querySelectorAll(".nav-item[data-view]").forEach((a) =>
+    a.classList.toggle("active", a.dataset.view === name));
+}
+document.querySelectorAll(".nav-item[data-view]").forEach((a) =>
+  a.addEventListener("click", (e) => {
+    e.preventDefault();
+    history.replaceState(null, "", "#" + a.dataset.view);
+    showView(a.dataset.view);
+    pollEvents();
+  }));
+window.addEventListener("hashchange", () =>
+  showView(location.hash.slice(1)));
+showView(location.hash.slice(1));
+
+function openLightbox(src, caption) {
+  $("lightboxImg").src = src;
+  $("lightboxCap").textContent = caption;
+  $("lightbox").hidden = false;
+}
+function closeLightbox() { $("lightbox").hidden = true; $("lightboxImg").removeAttribute("src"); }
+$("lightboxClose").addEventListener("click", closeLightbox);
+$("lightbox").addEventListener("click", (e) => {
+  if (e.target === $("lightbox")) closeLightbox();
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") closeLightbox();
+});
+document.addEventListener("click", (e) => {
+  const fig = e.target.closest("figure[data-evidence]");
+  if (fig) openLightbox(fig.dataset.evidence, fig.dataset.caption || "");
+});
+
+function eventRow(e, full) {
+  const time = (e.timestamp || "").replace("T", " ").slice(0, 19);
+  const conf = e.confidence != null ? Number(e.confidence).toFixed(2) : "";
+  const base = `<td>${e.id}</td><td>${time}</td>
+    <td><span class="state-pill pill-${e.state}">${e.previous_state || ""} \u2192 ${e.state}</span></td>
+    <td>${e.signal || ""}</td><td>${conf}</td>`;
+  if (!full) return `<tr>${base}<td>${e.action || ""}</td></tr>`;
+  const shot = e.evidence
+    ? `<button class="shot-link" data-shot="/evidence/${encodeURIComponent(e.evidence)}" data-caption="#${e.id} ${e.state} ${e.signal || ""} ${conf}">View</button>`
+    : '<span class="muted">\u2014</span>';
+  return `<tr>${base}<td>${e.streak ?? ""}</td><td>${e.action || ""}</td><td>${shot}</td></tr>`;
+}
+document.addEventListener("click", (e) => {
+  const btn = e.target.closest("button[data-shot]");
+  if (btn) openLightbox(btn.dataset.shot, btn.dataset.caption || "");
+});
+
 async function pollEvents() {
   try {
-    const { events } = await (await fetch("/api/events")).json();
-    const rows = $("eventRows");
-    if (!events.length) {
-      rows.innerHTML = '<tr><td colspan="6" class="muted">No events logged yet</td></tr>';
-    } else {
-      rows.innerHTML = events.map((e) => `<tr>
-        <td>${e.id}</td>
-        <td>${(e.timestamp || "").replace("T", " ").slice(0, 19)}</td>
-        <td><span class="state-pill pill-${e.state}">${e.previous_state || ""} → ${e.state}</span></td>
-        <td>${e.signal || ""}</td>
-        <td>${e.confidence != null ? Number(e.confidence).toFixed(2) : ""}</td>
-        <td>${e.action || ""}</td></tr>`).join("");
-    }
-    const shots = events.filter((e) => e.evidence).slice(0, 8);
+    const { events } = await (await fetch("/api/events?limit=100")).json();
+    $("eventRows").innerHTML = events.length
+      ? events.slice(0, 25).map((e) => eventRow(e, false)).join("")
+      : '<tr><td colspan="6" class="muted">No events logged yet</td></tr>';
+    $("eventRowsFull").innerHTML = events.length
+      ? events.map((e) => eventRow(e, true)).join("")
+      : '<tr><td colspan="8" class="muted">No events logged yet</td></tr>';
+    $("eventCount").textContent = events.length + " events";
+    const shots = events.filter((e) => e.evidence);
+    const fig = (e) => {
+      const src = "/evidence/" + encodeURIComponent(e.evidence);
+      const cap = `#${e.id} ${e.state} ${e.signal || ""}` +
+        (e.confidence != null ? " " + Number(e.confidence).toFixed(2) : "");
+      const when = (e.timestamp || "").replace("T", " ").slice(0, 19);
+      return `<figure data-evidence="${src}" data-caption="${cap} \u00b7 ${when}" title="Click to enlarge"><img src="${src}" alt="Evidence ${e.state}" loading="lazy"><figcaption title="${cap}">${cap}<span>${when}</span></figcaption></figure>`;
+    };
     $("evidenceGrid").innerHTML = shots.length
-      ? shots.map((e) => `<figure><img src="/evidence/${encodeURIComponent(e.evidence)}" alt="Evidence ${e.state}"><figcaption title="#${e.id} ${e.state} ${e.signal}">#${e.id} ${e.state} ${e.signal}</figcaption></figure>`).join("")
+      ? shots.slice(0, 8).map(fig).join("")
       : '<p class="muted">Snapshots appear here on WARNING / ALARM</p>';
+    $("evidenceGallery").innerHTML = shots.length
+      ? shots.map(fig).join("")
+      : '<p class="muted">No evidence snapshots yet \u2014 they appear here live on WARNING / ALARM</p>';
+    $("evidenceCount").textContent = shots.length + " snapshots";
   } catch (e) { /* status poll reports connectivity */ }
 }
 

@@ -145,3 +145,32 @@ def test_evidence_grid_rows_cannot_shrink_to_bars(server):
     assert code == 200
     grid_rule = css.split(".evidence-grid{")[1].split("}")[0]
     assert "grid-auto-rows:max-content" in grid_rule
+
+
+def test_sidebar_tabs_and_views_exist(server):
+    srv, _, _ = server
+    code, body = _get(srv.url)
+    html = body.decode()
+    assert code == 200
+    for view in ("monitor", "events", "evidence"):
+        assert f'data-view="{view}"' in html
+        assert f'id="view-{view}"' in html
+    assert 'id="evidenceGallery"' in html
+    assert 'id="eventRowsFull"' in html
+    assert 'id="lightbox"' in html
+
+
+def test_events_limit_parameter(server):
+    srv, state, _ = server
+    from contracts import StateEvent
+    for i in range(5):
+        state.store.log_event(StateEvent(
+            timestamp=1700000000.0 + i, signal_type="smoke",
+            new_state="WARNING", confidence=0.7,
+            previous_state="NORMAL", streak=3), actions=[])
+    code, body = _get(srv.url + "api/events?limit=2")
+    assert code == 200 and len(json.loads(body)["events"]) == 2
+    code, body = _get(srv.url + "api/events?limit=9999")
+    assert code == 200 and len(json.loads(body)["events"]) == 5
+    code, body = _get(srv.url + "api/events?limit=banana")
+    assert code == 200 and len(json.loads(body)["events"]) == 5

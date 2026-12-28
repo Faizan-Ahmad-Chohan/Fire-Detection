@@ -13,7 +13,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import unquote, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
 STATIC_DIR = Path(__file__).resolve().parent
 
@@ -201,7 +201,13 @@ def make_handler(state: DashboardState):
             elif path == "/api/status":
                 self._json(200, state.snapshot())
             elif path == "/api/events":
-                self._json(200, {"events": state.events()})
+                qs = parse_qs(urlparse(self.path).query)
+                try:
+                    limit = int(qs.get("limit", ["25"])[0])
+                except ValueError:
+                    limit = 25
+                limit = max(1, min(limit, 200))
+                self._json(200, {"events": state.events(limit=limit)})
             elif path == "/stream.mjpg":
                 self._stream()
             elif path.startswith("/evidence/"):
