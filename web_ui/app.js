@@ -113,7 +113,7 @@ async function pollEvents() {
     }
     const shots = events.filter((e) => e.evidence).slice(0, 8);
     $("evidenceGrid").innerHTML = shots.length
-      ? shots.map((e) => `<figure><img src="/evidence/${encodeURIComponent(e.evidence)}" alt="Evidence ${e.state}"><figcaption>#${e.id} ${e.state} · ${e.signal}</figcaption></figure>`).join("")
+      ? shots.map((e) => `<figure><img src="/evidence/${encodeURIComponent(e.evidence)}" alt="Evidence ${e.state}"><figcaption title="#${e.id} ${e.state} ${e.signal}">#${e.id} ${e.state} ${e.signal}</figcaption></figure>`).join("")
       : '<p class="muted">Snapshots appear here on WARNING / ALARM</p>';
   } catch (e) { /* status poll reports connectivity */ }
 }

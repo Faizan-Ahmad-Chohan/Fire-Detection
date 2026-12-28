@@ -133,3 +133,15 @@ def test_start_stop_with_synthetic_video(tmp_path):
         assert code in (200, 409)  # may have already finished (EOF)
     finally:
         ui.shutdown()
+
+
+def test_evidence_grid_rows_cannot_shrink_to_bars(server):
+    """Regression: implicit grid rows shrank to fit the short bottom
+    panel, cropping every evidence figure to an ~11px bar even though
+    the JPEGs loaded fine. Rows must size to content and scroll."""
+    srv, _, _ = server
+    code, body = _get(srv.url + "style.css")
+    css = body.decode()
+    assert code == 200
+    grid_rule = css.split(".evidence-grid{")[1].split("}")[0]
+    assert "grid-auto-rows:max-content" in grid_rule
